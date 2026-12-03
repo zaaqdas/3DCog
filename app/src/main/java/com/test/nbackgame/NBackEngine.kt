@@ -16,14 +16,25 @@ object NBackTutorialHelper {
     const val ENABLE_TUTORIALS = true
     const val TUTORIAL_0STEP_PARAM = -1
     const val TUTORIAL_1STEP_PARAM = -2
-    const val TUTORIAL_WAIT_MS = 10000L
+    const val TUTORIAL_1STEP_WAIT_MS = 10000L
 
-    // 5 клеток для 0-ШАГ: [A, B, B, C, C] -> (опорный, Нет, Да, Нет, Да)
-    fun generateFixed5Sequence0Step(rand: Random): List<Int> {
-        val posA = (0..8).random(rand)
-        val posB = (0..8).filter { it != posA }.random(rand)
-        val posC = (0..8).filter { it != posB }.random(rand)
-        return listOf(posA, posB, posB, posC, posC)
+    // 6 показов для тренировки 0-ШАГ: 1 опорный + 5 оценочных, среди которых ровно 2 совпадения ("ДА")
+    fun generateRandom6Sequence0Step(rand: Random): List<Int> {
+        val seq = mutableListOf<Int>()
+        seq.add((0..8).random(rand)) // 0-й ход — опорный
+
+        // Из 5 оценочных ходов (индексы 1..5) выбираем ровно 2 позиции для повтора ("ДА")
+        val matchFlags = listOf(true, true, false, false, false).shuffled(rand)
+        for (isMatch in matchFlags) {
+            val prevCell = seq.last()
+            if (isMatch) {
+                seq.add(prevCell)
+            } else {
+                val other = (0..8).filter { it != prevCell }.random(rand)
+                seq.add(other)
+            }
+        }
+        return seq
     }
 
     // 10 клеток для 1-ШАГ (через 1 клетку): 2 опорных + 8 оценочных (4 "Да" и 4 "Нет")
@@ -94,7 +105,7 @@ class NBackEngine(private val username: String) {
     val totalTrials: Int
         get() = when {
             nParam == 0 -> 6
-            isTutorial0Step -> 5
+            isTutorial0Step -> 6
             isTutorial1Step -> 10
             else -> (20 + nParam)
         }
@@ -124,7 +135,7 @@ class NBackEngine(private val username: String) {
                 val nonTargets = List(4) { (0..8).filter { it != 4 }.random(rand) }
                 (targets + nonTargets).shuffled(rand)
             }
-            isTutorial0Step -> NBackTutorialHelper.generateFixed5Sequence0Step(rand)
+            isTutorial0Step -> NBackTutorialHelper.generateRandom6Sequence0Step(rand)
             isTutorial1Step -> NBackTutorialHelper.generateFixed10Sequence1Step(rand)
             else -> emptyList()
         }
@@ -261,7 +272,7 @@ class NBackEngine(private val username: String) {
         if (isTutorial0Step) {
             val correctTut = hitsCount + correctRejsCount
             nParam = 1
-            feedbackMessage = "Пробный вариант завершен ($correctTut из 4). Теперь основной тест 0-ШАГ!"
+            feedbackMessage = "Пробный вариант завершен ($correctTut из 5). Теперь основной тест 0-ШАГ!"
             showInstructions = true
             return null
         }

@@ -4,7 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -37,10 +39,10 @@ fun SpatialNBackScreen(
 
             engine.hideStimulus()
 
-            if (engine.isAnyTutorial && engine.currentTrial >= engine.effectiveN) {
+            if (engine.isTutorial1Step && engine.currentTrial >= engine.effectiveN) {
                 var waitedMs = 0L
                 val stepMs = 100L
-                while (waitedMs < NBackTutorialHelper.TUTORIAL_WAIT_MS && !engine.hasAnsweredInCurrentTrial && engine.isPlaying) {
+                while (waitedMs < NBackTutorialHelper.TUTORIAL_1STEP_WAIT_MS && !engine.hasAnsweredInCurrentTrial && engine.isPlaying) {
                     delay(stepMs)
                     waitedMs += stepMs
                 }
@@ -92,7 +94,7 @@ fun SpatialNBackScreen(
                 Text(
                     text = when {
                         engine.nParam == 0 -> "ПРОБНЫЙ (ЦЕНТР)"
-                        engine.isTutorial0Step -> "ОБУЧЕНИЕ: 0-ШАГ (5 ХОДОВ)"
+                        engine.isTutorial0Step -> "ОБУЧЕНИЕ: 0-ШАГ (6 ХОДОВ)"
                         engine.isTutorial1Step -> "ТРЕНИРОВКА: 1-ШАГ (10 ХОДОВ)"
                         else -> "УРОВЕНЬ: ${engine.nParam - 1}-ШАГ"
                     },
@@ -143,30 +145,54 @@ fun SpatialNBackScreen(
                 Card(
                     colors = CardDefaults.cardColors(containerColor = CogSurface),
                     modifier = Modifier
-                        .widthIn(max = 580.dp)
+                        .weight(1f, fill = false)
+                        .widthIn(max = if (engine.isAnyTutorial) 720.dp else 580.dp)
                         .fillMaxWidth()
+                        .padding(vertical = 6.dp)
                         .border(1.dp, CogBorder, RoundedCornerShape(10.dp))
                 ) {
                     Column(
-                        modifier = Modifier.padding(22.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally
+                        modifier = Modifier
+                            .verticalScroll(rememberScrollState())
+                            .padding(horizontal = 20.dp, vertical = 14.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
                             text = "ИНСТРУКЦИЯ:",
                             style = MaterialTheme.typography.titleMedium,
                             color = CogWarningAmber
                         )
-                        Spacer(modifier = Modifier.height(10.dp))
-                        Text(
-                            text = when {
-                                engine.nParam == 0 -> TestInstructions.NBACK_CENTER_WARMUP
-                                engine.isTutorial0Step -> TestInstructions.NBACK_1BACK_TUTORIAL
-                                engine.isTutorial1Step -> TestInstructions.NBACK_1STEP_TUTORIAL
-                                else -> TestInstructions.nbackMainLevel(engine.nParam)
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center
-                        )
+
+                        if (engine.isTutorial1Step) {
+                            Text(
+                                text = TestInstructions.NBACK_1STEP_TUTORIAL_TOP,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CogTextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                            TestInstructions.NBack1StepVisualGuide()
+                            Text(
+                                text = TestInstructions.NBACK_1STEP_TUTORIAL_BOTTOM,
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = CogTextPrimary,
+                                textAlign = TextAlign.Center
+                            )
+                        } else {
+                            Text(
+                                text = when {
+                                    engine.nParam == 0 -> TestInstructions.NBACK_CENTER_WARMUP
+                                    engine.isTutorial0Step -> TestInstructions.NBACK_1BACK_TUTORIAL
+                                    else -> TestInstructions.nbackMainLevel(engine.nParam)
+                                },
+                                style = MaterialTheme.typography.bodyLarge,
+                                textAlign = TextAlign.Center
+                            )
+
+                            if (engine.isTutorial0Step) {
+                                TestInstructions.NBack0StepVisualGuide()
+                            }
+                        }
                     }
                 }
             }

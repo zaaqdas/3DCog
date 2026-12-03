@@ -1,22 +1,39 @@
 package com.test.nbackgame
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.test.nbackgame.ui.theme.*
+
 object TestInstructions {
 
     // =========================================================================
     // 1. ТЕСТ N-BACK (SpatialNBack.kt)
     // =========================================================================
     val NBACK_CENTER_WARMUP = """
-        Пробный этап (6 ходов, допускается не более 1 ошибки).
-        Нажимайте [ДА], только если синий квадрат загорелся строго по ЦЕНТРУ сетки. Если не совпало — ничего не нажимайте.
-    """.trimIndent()
+   «Сейчас на экране будет сетка. В ней будет загораться синий квадрат. По одной клетке. Ваша задача — нажимать на кнопку «да» только когда квадрат загорится в той же клетке, что и в предыдущий раз. 
+   Это пробный вариант, попробуйте не спеша его пройти. """.trimIndent()
 
     val NBACK_1BACK_TUTORIAL = """
         Сейчас на экране будет сетка. В ней будет загораться синий квадрат. По одной клетке. Ваша задача — нажимать на кнопку «да» только когда квадрат загорится в той же клетке, что и в предыдущий раз. Я включу пробный вариант, попробуйте не спеша его пройти.
     """.trimIndent()
 
-    val NBACK_1STEP_TUTORIAL = """
-        Теперь правило сложнее. Нажимайте, если квадрат загорится в той же клетке, что и две позиции назад. Через одну.
-        Теперь попробуем. Не спешите. Если квадрат в той же клетке, что и две позиции назад, — нажимайте. Через одну. Я подскажу, правильно или нет Вы ответили.
+    val NBACK_1STEP_TUTORIAL_TOP = """
+        Теперь правило сложнее. Нажимайте, если квадрат загорится в той же клетке, что и две позиции назад. То есть через одну.
+        Прежде чем приступить к выполнению, посмотрите пример:
+    """.trimIndent()
+
+    val NBACK_1STEP_TUTORIAL_BOTTOM = """
+        В данном примере только на четвертой и пятой сетке мы нажимаем «Да», поскольку синий квадрат повторяется на том же месте, что и две позиции назад (а не одну, как в уже пройденном Вами тесте).
+        Если правило понятно — приступаем.
     """.trimIndent()
 
     val NBACK_1STEP_MAIN = """
@@ -34,6 +51,84 @@ object TestInstructions {
             """
             Нажимайте [ДА], только если позиция квадрата совпала с той, что была через $skipCount клетку(и) назад (${skipCount}-ШАГ). Если не совпало — ничего не нажимайте.
             """.trimIndent()
+        }
+    }
+
+    // Визуальная схема-пример для инструкции 0-ШАГ (повтор подряд)
+    @Composable
+    fun NBack0StepVisualGuide() {
+        val steps = listOf(
+            Pair(2, false),
+            Pair(7, false),
+            Pair(7, true),
+            Pair(2, false),
+            Pair(3, false),
+            Pair(3, true)
+        )
+        NBackGridSequenceRow(steps)
+    }
+
+    // Визуальная схема-пример для инструкции 1-ШАГ (через одну позицию)
+    @Composable
+    fun NBack1StepVisualGuide() {
+        val steps = listOf(
+            Pair(2, false),
+            Pair(7, false),
+            Pair(4, false),
+            Pair(7, true),
+            Pair(4, true),
+            Pair(3, false)
+        )
+        NBackGridSequenceRow(steps)
+    }
+
+    @Composable
+    private fun NBackGridSequenceRow(steps: List<Pair<Int, Boolean>>) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceEvenly,
+            verticalAlignment = Alignment.Top
+        ) {
+            steps.forEach { (activeCell, isMatch) ->
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(5.dp)
+                ) {
+                    Column(
+                        modifier = Modifier
+                            .border(
+                                width = if (isMatch) 1.5.dp else 1.dp,
+                                color = if (isMatch) CogSuccessGreen else CogBorder,
+                                shape = RoundedCornerShape(4.dp)
+                            )
+                            .padding(2.5.dp),
+                        verticalArrangement = Arrangement.spacedBy(2.5.dp)
+                    ) {
+                        for (r in 0..2) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(2.5.dp)) {
+                                for (c in 0..2) {
+                                    val lit = (r * 3 + c) == activeCell
+                                    Box(
+                                        modifier = Modifier
+                                            .size(18.dp)
+                                            .background(
+                                                color = if (lit) CogPrimaryBlue else CogSurfaceVariant,
+                                                shape = RoundedCornerShape(2.dp)
+                                            )
+                                    )
+                                }
+                            }
+                        }
+                    }
+
+                    Text(
+                        text = if (isMatch) "ДА" else " ",
+                        fontSize = 15.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = CogSuccessGreen
+                    )
+                }
+            }
         }
     }
 
@@ -69,7 +164,6 @@ object TestInstructions {
         3. Блок 2 (Связывание): 4 обучающих и 20 зачетных раундов с цветными фигурами (определите обмен цветами).
     """.trimIndent()
 
-    // Внутренние карточки между этапами теста Парра
     val PARRA_STAGE_CALIB2_TITLE = "КАЛИБРОВКА: 2 ФИГУРЫ"
     val PARRA_STAGE_CALIB2_BODY = """
         Запомните 2 фигуры. После паузы определите, те же ли фигуры.
