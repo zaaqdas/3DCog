@@ -37,11 +37,11 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
-
 @Composable
 fun MainNavigation() {
     var currentUser by remember { mutableStateOf<User?>(null) }
     var currentScreen by remember { mutableStateOf("AUTH") }
+    var nbackEngine by remember { mutableStateOf<NBackEngine?>(null) }
     var lastNBackResult by remember { mutableStateOf<NBackTestResult?>(null) }
     var lastCorsiResult by remember { mutableStateOf<CorsiTestResult?>(null) }
     var lastVsmbtResult by remember { mutableStateOf<VsmbtResult?>(null) }
@@ -53,7 +53,10 @@ fun MainNavigation() {
         }
         "MENU" -> MenuScreen(
             user = currentUser!!,
-            onSpatialSelect = { currentScreen = "SPATIAL_GAME" },
+            onSpatialSelect = {
+                nbackEngine = NBackEngine(currentUser!!.name)
+                currentScreen = "SPATIAL_GAME"
+            },
             onCorsiSelect = { currentScreen = "CORSI_GAME" },
             onVsmbtSelect = { currentScreen = "VSMBT_GAME" },
             onLogout = {
@@ -63,15 +66,21 @@ fun MainNavigation() {
         )
         "SPATIAL_GAME" -> SpatialNBackScreen(
             username = currentUser!!.name,
+            engine = nbackEngine!!,
             onNavigateToReport = { result ->
                 lastNBackResult = result
                 currentScreen = "NBACK_REPORT"
             },
             onBackToMenu = { currentScreen = "MENU" }
         )
-        "NBACK_REPORT" -> NBackReportScreen(result = lastNBackResult!!) {
-            currentScreen = "MENU"
-        }
+        "NBACK_REPORT" -> NBackReportScreen(
+            result = lastNBackResult!!,
+            onContinueNextLevel = { nextNParam ->
+                nbackEngine?.advanceToNextLevel(nextNParam)
+                currentScreen = "SPATIAL_GAME"
+            },
+            onBackToMenu = { currentScreen = "MENU" }
+        )
         "CORSI_GAME" -> CorsiTestScreen(
             username = currentUser!!.name,
             onNavigateToReport = { result ->
@@ -96,6 +105,7 @@ fun MainNavigation() {
         }
     }
 }
+
 
 @Composable
 fun MenuScreen(

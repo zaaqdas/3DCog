@@ -4,14 +4,12 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.test.nbackgame.ui.theme.*
@@ -20,12 +18,12 @@ import kotlinx.coroutines.delay
 @Composable
 fun SpatialNBackScreen(
     username: String,
+    engine: NBackEngine = remember { NBackEngine(username) },
     onNavigateToReport: (NBackTestResult) -> Unit,
     onBackToMenu: () -> Unit
 ) {
-    val engine = remember { NBackEngine(username) }
-
     BackHandler(enabled = engine.isPlaying) { }
+    CogKeepScreenOn(keepOn = engine.isPlaying)
 
     LaunchedEffect(engine.isPlaying) {
         if (!engine.isPlaying) return@LaunchedEffect
@@ -38,20 +36,9 @@ fun SpatialNBackScreen(
             delay(500L)
 
             engine.hideStimulus()
+            delay(2000L)
 
-            if (engine.isTutorial1Step && engine.currentTrial >= engine.effectiveN) {
-                var waitedMs = 0L
-                val stepMs = 100L
-                while (waitedMs < NBackTutorialHelper.TUTORIAL_1STEP_WAIT_MS && !engine.hasAnsweredInCurrentTrial && engine.isPlaying) {
-                    delay(stepMs)
-                    waitedMs += stepMs
-                }
-                engine.finalizeCurrentTrial()
-                delay(1200L)
-            } else {
-                delay(2000L)
-                engine.finalizeCurrentTrial()
-            }
+            engine.finalizeCurrentTrial()
         }
 
         val reportResult = engine.finishBlock()
@@ -77,7 +64,7 @@ fun SpatialNBackScreen(
                 .fillMaxHeight()
         )
 
-        // ЦЕНТРАЛЬНАЯ КОЛОНКА: Инструкция, Сетка 3х3 или Экран прерывания
+        // ЦЕНТРАЛЬНАЯ КОЛОНКА: Инструкция, Сетка 3х3, Итоги тренинга или Прерывание
         Column(
             modifier = Modifier
                 .weight(1f)
@@ -86,116 +73,112 @@ fun SpatialNBackScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = when {
-                        engine.nParam == 0 -> "ПРОБНЫЙ (ЦЕНТР)"
-                        engine.isTutorial0Step -> "ОБУЧЕНИЕ: 0-ШАГ (6 ХОДОВ)"
-                        engine.isTutorial1Step -> "ТРЕНИРОВКА: 1-ШАГ (10 ХОДОВ)"
-                        else -> "УРОВЕНЬ: ${engine.nParam - 1}-ШАГ"
-                    },
-                    style = MaterialTheme.typography.titleMedium,
-                    color = CogPrimaryBlue
-                )
-                Button(
-                    onClick = { engine.isPlaying = false; onBackToMenu() },
-                    colors = ButtonDefaults.buttonColors(containerColor = CogSurfaceVariant),
-                    modifier = Modifier.height(36.dp),
-                    contentPadding = PaddingValues(horizontal = 14.dp)
-                ) {
-                    Text(
-                        text = "В МЕНЮ",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CogTextPrimary
-                    )
+            CogTestTopBar(
+                title = when {
+                    engine.nParam == 0 -> "ПРОБНЫЙ (ЦЕНТР)"
+                    engine.isTutorial0Step -> "ТРЕНИНГ: 0-ШАГ (6 ОЦЕНОЧНЫХ ХОДОВ)"
+                    else -> "УРОВЕНЬ: ${engine.nParam - 1}-ШАГ"
+                },
+                onBackToMenu = {
+                    engine.isPlaying = false
+                    onBackToMenu()
                 }
-            }
+            )
 
             if (engine.isAborted) {
+                CogAbortedCard(message = engine.feedbackMessage)
+            } else if (engine.showTrainingSummary) {
+                val totalCorrect = engine.hitsCount + engine.correctRejsCount
+                val isPassed = totalCorrect >= 5
                 Card(
-                    colors = CardDefaults.cardColors(containerColor = Color(0xFF2C1616)),
+                    colors = CardDefaults.cardColors(containerColor = CogSurface),
                     modifier = Modifier
-                        .widthIn(max = 500.dp)
+                        .widthIn(max = 560.dp)
                         .fillMaxWidth()
-                        .border(1.dp, CogDangerRed, RoundedCornerShape(12.dp))
+                        .border(
+                            width = 1.5.dp,
+                            color = if (isPassed) CogSuccessGreen else CogWarningAmber,
+                            shape = RoundedCornerShape(12.dp)
+                        )
                 ) {
                     Column(
                         modifier = Modifier.padding(22.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(12.dp)
-                    ) {
-                        Text(
-                            text = "ТЕСТ НЕ ПРОЙДЕН",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = CogDangerRed
-                        )
-                        Text(
-                            text = engine.feedbackMessage,
-                            style = MaterialTheme.typography.bodyMedium,
-                            color = CogTextPrimary,
-                            textAlign = TextAlign.Center
-                        )
-                    }
-                }
-            } else if (engine.showInstructions) {
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CogSurface),
-                    modifier = Modifier
-                        .weight(1f, fill = false)
-                        .widthIn(max = if (engine.isAnyTutorial) 720.dp else 580.dp)
-                        .fillMaxWidth()
-                        .padding(vertical = 6.dp)
-                        .border(1.dp, CogBorder, RoundedCornerShape(10.dp))
-                ) {
-                    Column(
-                        modifier = Modifier
-                            .verticalScroll(rememberScrollState())
-                            .padding(horizontal = 20.dp, vertical = 14.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Text(
-                            text = "ИНСТРУКЦИЯ:",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = CogWarningAmber
+                            text = "РЕЗУЛЬТАТЫ ТРЕНИНГА (0-ШАГ)",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = CogLightBlue
                         )
-
-                        if (engine.isTutorial1Step) {
+                        HorizontalDivider(color = CogBorder)
+                        Text(
+                            text = "Верных ответов: $totalCorrect из 6",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = if (isPassed) CogSuccessGreen else CogWarningAmber
+                        )
+                        Text(
+                            text = if (isPassed) {
+                                "✅ Тренинг пройден успешно (допускается не более 1 ошибки)."
+                            } else {
+                                "⚠️ Для уверенного старта нужно минимум 5 из 6. Рекомендуем повторить тренинг."
+                            },
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (isPassed) CogSuccessGreen else CogWarningAmber,
+                            textAlign = TextAlign.Center
+                        )
+                        Text(
+                            text = "Попадания (ДА вовремя): ${engine.hitsCount} из 2",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CogTextPrimary
+                        )
+                        Text(
+                            text = "Пропуски цели: ${engine.missesCount} | Ложные нажатия: ${engine.falseAlarmsCount}",
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = CogTextSecondary
+                        )
+                        if (engine.avgTrainingRtMs > 0L) {
                             Text(
-                                text = TestInstructions.NBACK_1STEP_TUTORIAL_TOP,
+                                text = "Среднее время реакции: ${engine.avgTrainingRtMs} мс",
                                 style = MaterialTheme.typography.bodyMedium,
-                                color = CogTextPrimary,
-                                textAlign = TextAlign.Center
+                                color = CogTextSecondary
                             )
-                            TestInstructions.NBack1StepVisualGuide()
-                            Text(
-                                text = TestInstructions.NBACK_1STEP_TUTORIAL_BOTTOM,
-                                style = MaterialTheme.typography.bodyMedium,
-                                color = CogTextPrimary,
-                                textAlign = TextAlign.Center
-                            )
-                        } else {
-                            Text(
-                                text = when {
-                                    engine.nParam == 0 -> TestInstructions.NBACK_CENTER_WARMUP
-                                    engine.isTutorial0Step -> TestInstructions.NBACK_1BACK_TUTORIAL
-                                    else -> TestInstructions.nbackMainLevel(engine.nParam)
-                                },
-                                style = MaterialTheme.typography.bodyLarge,
-                                textAlign = TextAlign.Center
-                            )
-
-                            if (engine.isTutorial0Step) {
-                                TestInstructions.NBack0StepVisualGuide()
-                            }
                         }
                     }
                 }
+            } else if (engine.showInstructions) {
+                val isStep0Instruction = (engine.nParam == 1 || engine.isTutorial0Step)
+                val isStep1Instruction = (engine.nParam == 2)
+                CogInstructionCard(
+                    text = when {
+                        engine.nParam == 0 -> TestInstructions.NBACK_CENTER_WARMUP
+                        isStep0Instruction -> TestInstructions.NBACK_1BACK_TUTORIAL
+                        isStep1Instruction -> TestInstructions.NBACK_1STEP_TUTORIAL_TOP
+                        else -> TestInstructions.nbackMainLevel(engine.nParam)
+                    },
+                    maxWidth = if (isStep0Instruction || isStep1Instruction) 720.dp else 580.dp,
+                    modifier = Modifier.weight(1f, fill = false),
+                    extraContent = when {
+                        isStep0Instruction -> {
+                            { TestInstructions.NBack0StepVisualGuide() }
+                        }
+                        isStep1Instruction -> {
+                            {
+                                TestInstructions.NBack1StepVisualGuide()
+                                Text(
+                                    text = TestInstructions.NBACK_1STEP_TUTORIAL_BOTTOM,
+                                    style = MaterialTheme.typography.bodyLarge,
+                                    color = CogTextPrimary,
+                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
+                                )
+                            }
+                        }
+                        else -> null
+                    }
+                )
             }
+
             else {
                 BoxWithConstraints(
                     modifier = Modifier
@@ -233,8 +216,8 @@ fun SpatialNBackScreen(
             }
 
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                if (!engine.isAborted) {
-                    val isLargeFeedback = engine.isAnyTutorial &&
+                if (!engine.isAborted && !engine.showTrainingSummary) {
+                    val isLargeFeedback = engine.isTutorial0Step &&
                             (engine.feedbackMessage.startsWith("✅") || engine.feedbackMessage.startsWith("❌"))
                     val feedbackColor = when {
                         engine.feedbackMessage.startsWith("✅") -> CogSuccessGreen
@@ -255,40 +238,95 @@ fun SpatialNBackScreen(
                     Spacer(modifier = Modifier.height(6.dp))
                 }
 
-                if (engine.isAborted) {
-                    Button(
-                        onClick = { onBackToMenu() },
-                        colors = ButtonDefaults.buttonColors(containerColor = CogSurfaceVariant),
-                        modifier = Modifier
-                            .width(220.dp)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = "ВЕРНУТЬСЯ В МЕНЮ",
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                when {
+                    engine.isAborted -> {
+                        Button(
+                            onClick = { onBackToMenu() },
+                            colors = ButtonDefaults.buttonColors(containerColor = CogSurfaceVariant),
+                            modifier = Modifier
+                                .width(220.dp)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "ВЕРНУТЬСЯ В МЕНЮ",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     }
-                } else if (!engine.isPlaying) {
-                    Button(
-                        onClick = { engine.startRound() },
-                        colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                        modifier = Modifier
-                            .width(230.dp)
-                            .height(48.dp),
-                        shape = RoundedCornerShape(8.dp)
-                    ) {
-                        Text(
-                            text = when {
-                                engine.nParam == 0 -> "СТАРТ РАЗМИНКИ"
-                                engine.isAnyTutorial -> "СТАРТ ТРЕНИРОВКИ"
-                                else -> "СТАРТ ${engine.nParam - 1}-ШАГ"
-                            },
-                            style = MaterialTheme.typography.labelLarge
-                        )
+                    engine.showTrainingSummary -> {
+                        Button(
+                            onClick = { engine.returnFromTrainingToInstruction() },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .width(260.dp)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = "НАЗАД К ИНСТРУКЦИИ",
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
                     }
-                } else {
-                    Spacer(modifier = Modifier.height(48.dp))
+                    !engine.isPlaying && (engine.nParam == 1 || engine.isTutorial0Step) -> {
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Button(
+                                onClick = { engine.start0StepTraining() },
+                                colors = ButtonDefaults.buttonColors(containerColor = CogSurfaceVariant),
+                                modifier = Modifier
+                                    .width(190.dp)
+                                    .height(48.dp)
+                                    .border(1.dp, CogPrimaryBlue, RoundedCornerShape(8.dp)),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "ТРЕНИНГ",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = CogLightBlue
+                                )
+                            }
+
+                            Button(
+                                onClick = { engine.start0StepMainTest() },
+                                colors = ButtonDefaults.buttonColors(containerColor = CogSuccessGreen),
+                                modifier = Modifier
+                                    .width(190.dp)
+                                    .height(48.dp),
+                                shape = RoundedCornerShape(8.dp)
+                            ) {
+                                Text(
+                                    text = "ТЕСТ",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = CogTextPrimary
+                                )
+                            }
+                        }
+                    }
+                    !engine.isPlaying -> {
+                        Button(
+                            onClick = { engine.startRound() },
+                            colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                            modifier = Modifier
+                                .width(230.dp)
+                                .height(48.dp),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text(
+                                text = when (engine.nParam) {
+                                    0 -> "СТАРТ РАЗМИНКИ"
+                                    else -> "СТАРТ ${engine.nParam - 1}-ШАГ"
+                                },
+                                style = MaterialTheme.typography.labelLarge
+                            )
+                        }
+                    }
+                    else -> {
+                        Spacer(modifier = Modifier.height(48.dp))
+                    }
                 }
             }
         }

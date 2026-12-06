@@ -10,7 +10,7 @@ import android.provider.Settings
 import androidx.core.content.FileProvider
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONObject
+import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -32,7 +32,20 @@ sealed class UpdateCheckResult {
 object AppUpdater {
     private const val GITHUB_OWNER = "zaaqdas"
     private const val GITHUB_REPO = "3DCog"
-    private const val LATEST_RELEASE_API = "https://github.com"
+
+    private fun buildReleasesUrl(): URL {
+        val uri = Uri.Builder()
+            .scheme("https")
+            .authority("https://github.com")
+            .appendPath("repos")
+            .appendPath(GITHUB_OWNER)
+            .appendPath(GITHUB_REPO)
+            .appendPath("releases")
+            .appendQueryParameter("per_page", "1")
+            .appendQueryParameter("t", System.currentTimeMillis().toString())
+            .build()
+        return URL(uri.toString())
+    }
 
     fun getCurrentVersionName(context: Context): String {
         return try {
@@ -49,6 +62,7 @@ object AppUpdater {
         val caps = cm.getNetworkCapabilities(activeNetwork) ?: return false
         return caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
     }
+
     suspend fun checkForUpdates(context: Context): UpdateCheckResult = withContext(Dispatchers.IO) {
         if (!isWifiConnected(context)) {
             return@withContext UpdateCheckResult.NoWifi
@@ -57,30 +71,33 @@ object AppUpdater {
         val currentVersion = getCurrentVersionName(context)
 
         try {
-            val connection = (URL(LATEST_RELEASE_API).openConnection() as HttpURLConnection).apply {
+            val connection = (buildReleasesUrl().openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
+                instanceFollowRedirects = true
+                useCaches = false
                 connectTimeout = 8000
                 readTimeout = 8000
                 setRequestProperty("Accept", "application/json")
+                setRequestProperty("Cache-Control", "no-cache")
                 setRequestProperty("User-Agent", "Mozilla/5.0")
             }
 
             val code = connection.responseCode
-            if (code == 404) {
-                return@withContext UpdateCheckResult.Error("На GitHub пока не опубликован ни один релиз (Releases).")
-            }
             if (code !in 200..299) {
-                return@withContext UpdateCheckResult.Error("Ошибка GitHub API: код $code")
+                return@withContext UpdateCheckResult.Error("Сервер обновлений временно недоступен (код $code).")
             }
 
             val responseText = connection.inputStream.bufferedReader().use { it.readText() }
-            val json = JSONObject(responseText)
+            val releasesArray = JSONArray(responseText)
+            if (releasesArray.length() == 0) {
+                return@withContext UpdateCheckResult.UpToDate(currentVersion)
+            }
+
+            val json = releasesArray.getJSONObject(0)
             val rawTag = json.optString("tag_name", "").trim()
-            val cleanRemoteVersion = rawTag.removePrefix("v").removePrefix("V")
             val releaseBody = json.optString("body", "Новая версия программы.")
 
-            // Сначала сверяем версии: если текущая актуальна — ничего не ищем и не качаем
-            if (!isNewerVersion(cleanRemoteVersion, currentVersion)) {
+            if (!isNewerVersion(rawTag, currentVersion)) {
                 return@withContext UpdateCheckResult.UpToDate(currentVersion)
             }
 
@@ -98,7 +115,7 @@ object AppUpdater {
             }
 
             if (apkUrl.isEmpty()) {
-                return@withContext UpdateCheckResult.Error("В новом релизе ($rawTag) не прикреплен .apk файл.")
+                return@withContext UpdateCheckResult.Error("Пакет обновления ($rawTag) ещё готовится.")
             }
 
             UpdateCheckResult.UpdateAvailable(
@@ -110,13 +127,13 @@ object AppUpdater {
                 )
             )
         } catch (e: Exception) {
-            UpdateCheckResult.Error("Не удалось подключиться к GitHub: ${e.localizedMessage ?: "ошибка сети"}")
+            UpdateCheckResult.Error("Не удалось проверить обновления. Проверьте подключение к интернету.")
         }
     }
 
     private fun isNewerVersion(remote: String, local: String): Boolean {
-        val rParts = remote.split(".").map { it.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
-        val lParts = local.split(".").map { it.filter { ch -> ch.isDigit() }.toIntOrNull() ?: 0 }
+        val rParts = Regex("\\d+").findAll(remote).map { it.value.toIntOrNull() ?: 0 }.toList()
+        val lParts = Regex("\\d+").findAll(local).map { it.value.toIntOrNull() ?: 0 }.toList()
         val maxLen = maxOf(rParts.size, lParts.size)
         for (i in 0 until maxLen) {
             val r = rParts.getOrElse(i) { 0 }
@@ -143,6 +160,7 @@ object AppUpdater {
 
             val connection = (URL(apkUrl).openConnection() as HttpURLConnection).apply {
                 instanceFollowRedirects = true
+                useCaches = false
                 connectTimeout = 15000
                 readTimeout = 30000
                 setRequestProperty("User-Agent", "Mozilla/5.0")
@@ -169,7 +187,7 @@ object AppUpdater {
             }
             null
         } catch (e: Exception) {
-            "Ошибка скачивания APK: ${e.localizedMessage ?: "сбой сети"}"
+            "Ошибка скачивания обновления: проверьте подключение к Wi-Fi."
         }
     }
 

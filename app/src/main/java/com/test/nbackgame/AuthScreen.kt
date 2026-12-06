@@ -8,15 +8,20 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
@@ -34,6 +39,22 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
     var errorMessage by remember { mutableStateOf("") }
     var userToDelete by remember { mutableStateOf<String?>(null) }
 
+    val passwordFocusRequester = remember { FocusRequester() }
+    val keyboardController = LocalSoftwareKeyboardController.current
+
+    fun completeLogin(cleanName: String, password: String) {
+        keyboardController?.hide()
+        PocketDatabase.setLastUser(cleanName)
+        onAuthSuccess(
+            User(
+                name = cleanName,
+                password = password,
+                age = PocketDatabase.getUserAge(cleanName),
+                gender = PocketDatabase.getUserGender(cleanName)
+            )
+        )
+    }
+
     fun performLogin() {
         val cleanName = nameInput.trim()
         if (cleanName.isEmpty() || passInput.isEmpty()) {
@@ -48,15 +69,7 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
             errorMessage = "Неверный пароль"
             return
         }
-        PocketDatabase.setLastUser(cleanName)
-        onAuthSuccess(
-            User(
-                name = cleanName,
-                password = passInput,
-                age = PocketDatabase.getUserAge(cleanName),
-                gender = PocketDatabase.getUserGender(cleanName)
-            )
-        )
+        completeLogin(cleanName, passInput)
     }
 
     fun performRegister() {
@@ -70,6 +83,7 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
             return
         }
         if (PocketDatabase.saveUser(cleanName, passInput)) {
+            keyboardController?.hide()
             PocketDatabase.saveUserMeta(cleanName, ageInput, genderInput)
             PocketDatabase.setLastUser(cleanName)
             registeredUsers = PocketDatabase.getAllUsers()
@@ -85,13 +99,13 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
             errorMessage = "Ошибка создания профиля"
         }
     }
-
     Row(
         modifier = Modifier
             .fillMaxSize()
             .background(Color(0xFF121212))
             .statusBarsPadding()
             .navigationBarsPadding()
+            .imePadding()
             .padding(horizontal = 20.dp, vertical = 14.dp),
         horizontalArrangement = Arrangement.spacedBy(20.dp),
         verticalAlignment = Alignment.CenterVertically
@@ -153,6 +167,7 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
                                         passInput = ""
                                         errorMessage = ""
                                         selectedTab = 0
+                                        runCatching { passwordFocusRequester.requestFocus() }
                                     }
                             ) {
                                 Row(
@@ -184,11 +199,10 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
                             }
                         }
                     }
-
                 }
             }
         }
-        // ПРАВАЯ КОЛОНКА: Форма Входа / Регистрации с крупным шрифтом и контрастными полями
+        // ПРАВАЯ КОЛОНКА: Форма Входа / Регистрации с авто-входом по паролю
         Card(
             colors = CardDefaults.cardColors(containerColor = Color(0xFF1E1E1E)),
             modifier = Modifier
@@ -221,8 +235,7 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
                         containerColor = Color(0xFF2B2E33),
                         modifier = Modifier.height(48.dp)
                     ) {
-
-                    Tab(
+                        Tab(
                             selected = selectedTab == 0,
                             onClick = { selectedTab = 0; errorMessage = "" }
                         ) {
@@ -238,26 +251,57 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
 
                     OutlinedTextField(
                         value = nameInput,
-                        onValueChange = { nameInput = it; errorMessage = "" },
+                        onValueChange = {
+                            nameInput = it
+                            errorMessage = ""
+                            val clean = it.trim()
+                            if (selectedTab == 0 && clean.isNotEmpty() && passInput.isNotEmpty() &&
+                                PocketDatabase.isUserExists(clean) && PocketDatabase.checkPassword(clean, passInput)
+                            ) {
+                                completeLogin(clean, passInput)
+                            }
+                        },
                         label = { Text("Имя или код испытуемого", fontSize = 15.sp) },
                         textStyle = TextStyle(fontSize = 18.sp, color = Color.White),
                         colors = darkFieldColors,
                         singleLine = true,
+                        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                        keyboardActions = KeyboardActions(
+                            onNext = { runCatching { passwordFocusRequester.requestFocus() } }
+                        ),
                         modifier = Modifier.fillMaxWidth()
                     )
 
                     OutlinedTextField(
                         value = passInput,
-                        onValueChange = { passInput = it; errorMessage = "" },
+                        onValueChange = {
+                            passInput = it
+                            errorMessage = ""
+                            val clean = nameInput.trim()
+                            if (selectedTab == 0 && clean.isNotEmpty() && it.isNotEmpty() &&
+                                PocketDatabase.isUserExists(clean) && PocketDatabase.checkPassword(clean, it)
+                            ) {
+                                completeLogin(clean, it)
+                            }
+                        },
                         label = { Text("Пароль / PIN", fontSize = 15.sp) },
                         textStyle = TextStyle(fontSize = 18.sp, color = Color.White),
                         colors = darkFieldColors,
                         singleLine = true,
                         visualTransformation = PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
-                        modifier = Modifier.fillMaxWidth()
+                        keyboardOptions = KeyboardOptions(
+                            keyboardType = KeyboardType.Password,
+                            imeAction = ImeAction.Done
+                        ),
+                        keyboardActions = KeyboardActions(
+                            onDone = {
+                                if (selectedTab == 0) performLogin() else performRegister()
+                            }
+                        ),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .focusRequester(passwordFocusRequester)
                     )
-
                     if (selectedTab == 1) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
@@ -271,7 +315,13 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
                                 textStyle = TextStyle(fontSize = 18.sp, color = Color.White),
                                 colors = darkFieldColors,
                                 singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                                keyboardOptions = KeyboardOptions(
+                                    keyboardType = KeyboardType.Number,
+                                    imeAction = ImeAction.Done
+                                ),
+                                keyboardActions = KeyboardActions(
+                                    onDone = { performRegister() }
+                                ),
                                 modifier = Modifier.weight(0.45f)
                             )
 
@@ -348,6 +398,7 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
             }
         }
     }
+
     if (userToDelete != null) {
         AlertDialog(
             onDismissRequest = { userToDelete = null },
@@ -386,5 +437,4 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
             }
         )
     }
-
 }

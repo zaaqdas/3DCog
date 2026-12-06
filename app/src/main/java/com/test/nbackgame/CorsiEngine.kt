@@ -1,5 +1,6 @@
 package com.test.nbackgame
 
+import android.os.SystemClock
 import kotlin.math.max
 
 data class CorsiTestResult(
@@ -71,7 +72,7 @@ class CorsiEngine(private val username: String) {
 
     fun startInputStage() {
         statusText = "Повторите последовательность!"
-        startTrialTimeMs = System.currentTimeMillis()
+        startTrialTimeMs = SystemClock.elapsedRealtime()
     }
 
     fun handleBlockClick(blockId: Int): CorsiTestResult? {
@@ -154,7 +155,7 @@ class CorsiEngine(private val username: String) {
     }
 
     private fun evaluateCurrentTrial(): Boolean {
-        val rt = System.currentTimeMillis() - startTrialTimeMs
+        val rt = (SystemClock.elapsedRealtime() - startTrialTimeMs).coerceAtLeast(0L)
         val expected = if (isBackwardMode) targetSequence.reversed() else targetSequence
 
         var isPerfectMatch = true

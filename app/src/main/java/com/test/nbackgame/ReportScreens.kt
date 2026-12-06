@@ -3,7 +3,9 @@ package com.test.nbackgame
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
@@ -13,6 +15,8 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.test.nbackgame.ui.theme.*
+import java.util.Locale
 
 data class NBackTestResult(
     val nLevel: Int,
@@ -28,9 +32,11 @@ data class NBackTestResult(
 ) : BaseTestResult {
     override val testTag: String get() = "[NB]"
     override val levelName: String get() = "N-Back ($nLevel-ШАГ)"
-    override val mainMetric: String get() = "d':${String.format("%.2f", dPrime)}"
+    override val mainMetric: String get() = "d':${String.format(Locale.US, "%.2f", dPrime)}"
     override fun toReportString(): String {
-        return "$nLevel-ШАГ ➔ d':${String.format("%.2f", dPrime)} | Точность:$accuracyPct% | HR:$hrPct% | FA:$farPct% | RT:${avgRtMs}мс | CV:${String.format("%.2f", cvRt)} | ПР:$misses"
+        val dStr = String.format(Locale.US, "%.2f", dPrime)
+        val cvStr = String.format(Locale.US, "%.2f", cvRt)
+        return "$nLevel-ШАГ ➔ d':$dStr | Точность:$accuracyPct% | HR:$hrPct% | FA:$farPct% | RT:${avgRtMs}мс | CV:$cvStr | ПР:$misses"
     }
 }
 
@@ -38,12 +44,13 @@ data class NBackTestResult(
 fun UnifiedReportScaffold(
     title: String,
     onCloseReport: () -> Unit,
+    bottomAction: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
     Box(
         modifier = Modifier
             .fillMaxSize()
-            .background(Color(0xFF141517))
+            .background(CogBackground)
             .statusBarsPadding()
             .navigationBarsPadding()
             .padding(horizontal = 20.dp, vertical = 14.dp),
@@ -58,36 +65,45 @@ fun UnifiedReportScaffold(
         ) {
             Text(
                 text = title,
-                fontSize = 20.sp,
-                fontWeight = FontWeight.Bold,
-                color = Color.White
+                style = MaterialTheme.typography.titleLarge,
+                color = CogLightBlue
             )
 
             Card(
-                colors = CardDefaults.cardColors(containerColor = Color(0xFF23262B)),
+                colors = CardDefaults.cardColors(containerColor = CogSurface),
                 modifier = Modifier
                     .fillMaxWidth()
                     .weight(1f, fill = false)
                     .padding(vertical = 12.dp)
-                    .border(1.dp, Color(0xFF3E434C), RoundedCornerShape(12.dp))
+                    .border(1.dp, CogBorder, RoundedCornerShape(12.dp))
             ) {
                 Column(
-                    modifier = Modifier.padding(20.dp),
+                    modifier = Modifier
+                        .verticalScroll(rememberScrollState())
+                        .padding(20.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp),
                     content = content
                 )
             }
 
-            Button(
-                onClick = onCloseReport,
-                colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
-                modifier = Modifier
-                    .widthIn(max = 420.dp)
-                    .fillMaxWidth()
-                    .height(48.dp),
-                shape = RoundedCornerShape(8.dp)
-            ) {
-                Text("ЗАКРЫТЬ ОТЧЕТ И ВЕРНУТЬСЯ В МЕНЮ", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+            if (bottomAction != null) {
+                bottomAction()
+            } else {
+                Button(
+                    onClick = onCloseReport,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .widthIn(max = 420.dp)
+                        .fillMaxWidth()
+                        .height(48.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text(
+                        text = "ЗАКРЫТЬ ОТЧЕТ И ВЕРНУТЬСЯ В МЕНЮ",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = CogTextPrimary
+                    )
+                }
             }
         }
     }
@@ -97,8 +113,8 @@ fun UnifiedReportScaffold(
 fun ReportMetricRow(
     label: String,
     value: String,
-    labelColor: Color = Color(0xFFD0D5DD),
-    valueColor: Color = Color.White,
+    labelColor: Color = CogTextSecondary,
+    valueColor: Color = CogTextPrimary,
     isHighlighted: Boolean = false
 ) {
     Row(
@@ -123,23 +139,75 @@ fun ReportMetricRow(
 }
 
 @Composable
-fun NBackReportScreen(result: NBackTestResult, onCloseReport: () -> Unit) {
+fun NBackReportScreen(
+    result: NBackTestResult,
+    onContinueNextLevel: ((Int) -> Unit)? = null,
+    onBackToMenu: () -> Unit
+) {
+    val displayStep = (result.nLevel - 1).coerceAtLeast(0)
+    val canAdvance = (result.dPrime >= 2.0f) && (result.nLevel < 4) && (onContinueNextLevel != null)
+    val nextDisplayStep = result.nLevel
+
     UnifiedReportScaffold(
-        title = "ДИАГНОСТИЧЕСКИЙ ОТЧЕТ: СЕТКА N-BACK",
-        onCloseReport = onCloseReport
+        title = "ОТЧЕТ ПО ТЕСТУ N-BACK ($displayStep-ШАГ)",
+        onCloseReport = onBackToMenu,
+        bottomAction = {
+            if (canAdvance) {
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    Button(
+                        onClick = onBackToMenu,
+                        colors = ButtonDefaults.buttonColors(containerColor = CogSurfaceVariant),
+                        modifier = Modifier
+                            .width(200.dp)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("В МЕНЮ", style = MaterialTheme.typography.labelLarge, color = CogTextPrimary)
+                    }
+
+                    Button(
+                        onClick = { onContinueNextLevel!!.invoke(result.nLevel + 1) },
+                        colors = ButtonDefaults.buttonColors(containerColor = CogSuccessGreen),
+                        modifier = Modifier
+                            .width(260.dp)
+                            .height(50.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text("ПЕРЕЙТИ НА ${nextDisplayStep}-ШАГ", style = MaterialTheme.typography.labelLarge, color = CogTextPrimary)
+                    }
+                }
+            } else {
+                Button(
+                    onClick = onBackToMenu,
+                    colors = ButtonDefaults.buttonColors(containerColor = MaterialTheme.colorScheme.primary),
+                    modifier = Modifier
+                        .width(260.dp)
+                        .height(50.dp),
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Text("ВЕРНУТЬСЯ В МЕНЮ", style = MaterialTheme.typography.labelLarge, color = CogTextPrimary)
+                }
+            }
+        }
     ) {
-        ReportMetricRow("Пройденный уровень:", "${result.nLevel}-ШАГ", valueColor = Color.White, isHighlighted = true)
-        ReportMetricRow("Индекс чувствительности (d'):", String.format("%.2f", result.dPrime), labelColor = Color(0xFF69F0AE), valueColor = Color(0xFF69F0AE), isHighlighted = true)
-        ReportMetricRow("Общая точность:", "${result.accuracyPct}%", labelColor = Color(0xFFFFCA28), valueColor = Color(0xFFFFCA28), isHighlighted = true)
-        ReportMetricRow("Попадания (HR) / Ложные (FA):", "${result.hrPct}% / ${result.farPct}%")
-        ReportMetricRow("Среднее время реакции (RT):", "${result.avgRtMs} мс")
-        ReportMetricRow("Стабильность темпа (CV):", String.format("%.2f", result.cvRt))
-
-        HorizontalDivider(color = Color(0xFF474D57), thickness = 1.dp, modifier = Modifier.padding(vertical = 4.dp))
-        Text("Профиль ошибок:", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF8A80))
-
-        ReportMetricRow("Пропуски целей (Misses):", "${result.misses}", valueColor = if (result.misses > 0) Color(0xFFFF5252) else Color.White)
-        ReportMetricRow("Ложные нажатия (FA):", "${result.wrongClicks}", valueColor = if (result.wrongClicks > 0) Color(0xFFFFD54F) else Color.White)
+        ReportMetricRow("Пройденный уровень:", "$displayStep-ШАГ", labelColor = CogTextPrimary, valueColor = CogTextPrimary, isHighlighted = true)
+        HorizontalDivider(color = CogBorder)
+        ReportMetricRow(
+            label = "Индекс чувствительности (d'):",
+            value = String.format(Locale.US, "%.2f", result.dPrime),
+            labelColor = if (result.dPrime >= 2.0f) CogSuccessGreen else CogWarningAmber,
+            valueColor = if (result.dPrime >= 2.0f) CogSuccessGreen else CogWarningAmber,
+            isHighlighted = true
+        )
+        ReportMetricRow("Общая точность:", "${result.accuracyPct}%", valueColor = CogTextPrimary)
+        ReportMetricRow("Попадания (HR) / Ложные тревоги (FA):", "${result.hrPct}% / ${result.farPct}%")
+        ReportMetricRow("Среднее время реакции (RT):", "${result.avgRtMs} мс", valueColor = CogLightBlue)
+        ReportMetricRow("Вариативность реакции (CV):", String.format(Locale.US, "%.2f", result.cvRt))
+        ReportMetricRow(
+            label = "Ошибки / Пропуски цели:",
+            value = "${result.wrongClicks} / ${result.misses}",
+            valueColor = if ((result.wrongClicks + result.misses) > 0) CogDangerRed else CogSuccessGreen
+        )
     }
 }
 @Composable
@@ -148,18 +216,47 @@ fun CorsiReportScreen(result: CorsiTestResult, onCloseReport: () -> Unit) {
         title = "ДИАГНОСТИЧЕСКИЙ ОТЧЕТ: ТЕСТ КОРСИ",
         onCloseReport = onCloseReport
     ) {
-        ReportMetricRow("Режим тестирования:", if (result.isDirectMode) "ПРЯМОЙ" else "ОБРАТНЫЙ", isHighlighted = true)
-        ReportMetricRow("Макс. длина блока (Span):", "${result.maxSpan}", labelColor = Color(0xFF69F0AE), valueColor = Color(0xFF69F0AE), isHighlighted = true)
-        ReportMetricRow("Интегральный балл Кессельса:", "${result.kesselsScore}", labelColor = Color(0xFFFFCA28), valueColor = Color(0xFFFFCA28), isHighlighted = true)
+        ReportMetricRow(
+            label = "Режим тестирования:",
+            value = if (result.isDirectMode) "ПРЯМОЙ" else "ОБРАТНЫЙ",
+            labelColor = CogTextPrimary,
+            isHighlighted = true
+        )
+        ReportMetricRow(
+            label = "Макс. длина блока (Span):",
+            value = "${result.maxSpan}",
+            labelColor = CogSuccessGreen,
+            valueColor = CogSuccessGreen,
+            isHighlighted = true
+        )
+        ReportMetricRow(
+            label = "Интегральный балл Кессельса:",
+            value = "${result.kesselsScore}",
+            labelColor = CogWarningAmber,
+            valueColor = CogWarningAmber,
+            isHighlighted = true
+        )
         ReportMetricRow("Успешных цепочек (Total Correct):", "${result.totalCorrect}")
-        ReportMetricRow("Среднее время поиска (RT):", "${result.avgRtMs} мс")
+        ReportMetricRow("Среднее время поиска (RT):", "${result.avgRtMs} мс", valueColor = CogLightBlue)
 
-        HorizontalDivider(color = Color(0xFF474D57), thickness = 1.dp, modifier = Modifier.padding(vertical = 4.dp))
-        Text("Профиль качественных дефицитов:", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF8A80))
+        HorizontalDivider(color = CogBorder, thickness = 1.dp, modifier = Modifier.padding(vertical = 4.dp))
+        Text("Профиль качественных дефицитов:", style = MaterialTheme.typography.titleMedium, color = CogDangerRed)
 
-        ReportMetricRow("Персеверации (повторы кубика):", "${result.extraClicks}", valueColor = if (result.extraClicks > 0) Color(0xFFFF5252) else Color.White)
-        ReportMetricRow("Пропуски элементов (Omissions):", "${result.misses}", valueColor = if (result.misses > 0) Color(0xFFFF5252) else Color.White)
-        ReportMetricRow("Нарушения порядка цепочки:", "${result.orderErrors}", valueColor = if (result.orderErrors > 0) Color(0xFFFFD54F) else Color.White)
+        ReportMetricRow(
+            label = "Персеверации (повторы кубика):",
+            value = "${result.extraClicks}",
+            valueColor = if (result.extraClicks > 0) CogDangerRed else CogTextPrimary
+        )
+        ReportMetricRow(
+            label = "Пропуски элементов (Omissions):",
+            value = "${result.misses}",
+            valueColor = if (result.misses > 0) CogDangerRed else CogTextPrimary
+        )
+        ReportMetricRow(
+            label = "Нарушения порядка цепочки:",
+            value = "${result.orderErrors}",
+            valueColor = if (result.orderErrors > 0) CogWarningAmber else CogTextPrimary
+        )
     }
 }
 
@@ -171,24 +268,53 @@ fun VsmbtReportScreen(result: VsmbtResult, onCloseReport: () -> Unit) {
         title = "ДИАГНОСТИЧЕСКИЙ ОТЧЕТ: ТЕСТ ПАРРА",
         onCloseReport = onCloseReport
     ) {
-        ReportMetricRow("Протокол:", result.conditionName, isHighlighted = true)
-        ReportMetricRow("Чувствительность (d-prime):", String.format("%.2f", result.dPrimeScore), labelColor = Color(0xFF69F0AE), valueColor = Color(0xFF69F0AE), isHighlighted = true)
-        ReportMetricRow("Общая точность:", "${result.accuracyPct}%", labelColor = Color(0xFFFFCA28), valueColor = Color(0xFFFFCA28), isHighlighted = true)
+        ReportMetricRow(
+            label = "Протокол:",
+            value = result.conditionName,
+            labelColor = CogTextPrimary,
+            isHighlighted = true
+        )
+        ReportMetricRow(
+            label = "Чувствительность (d-prime):",
+            value = String.format(Locale.US, "%.2f", result.dPrimeScore),
+            labelColor = CogSuccessGreen,
+            valueColor = CogSuccessGreen,
+            isHighlighted = true
+        )
+        ReportMetricRow(
+            label = "Общая точность:",
+            value = "${result.accuracyPct}%",
+            labelColor = CogWarningAmber,
+            valueColor = CogWarningAmber,
+            isHighlighted = true
+        )
         ReportMetricRow("Попадания (HR) / Отклонения (CR):", "${result.hitRatePct}% / ${result.crRatePct}%")
-        ReportMetricRow("Среднее время реакции (RT):", "${result.avgRtMs} мс")
+        ReportMetricRow("Среднее время реакции (RT):", "${result.avgRtMs} мс", valueColor = CogLightBlue)
 
-        HorizontalDivider(color = Color(0xFF474D57), thickness = 1.dp, modifier = Modifier.padding(vertical = 4.dp))
-        Text("Профиль ошибок:", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color(0xFFFF8A80))
+        HorizontalDivider(color = CogBorder, thickness = 1.dp, modifier = Modifier.padding(vertical = 4.dp))
+        Text("Профиль ошибок:", style = MaterialTheme.typography.titleMedium, color = CogDangerRed)
 
         ReportMetricRow(
             label = "Всего ошибок (из 40 раундов):",
             value = "$totalErrors",
-            labelColor = Color.White,
-            valueColor = if (totalErrors > 0) Color(0xFFFF5252) else Color(0xFF69F0AE),
+            labelColor = CogTextPrimary,
+            valueColor = if (totalErrors > 0) CogDangerRed else CogSuccessGreen,
             isHighlighted = true
         )
-        ReportMetricRow("Ошибки связывания (форма + цвет):", "${result.extraClicks}", valueColor = if (result.extraClicks > 0) Color(0xFFFF5252) else Color.White)
-        ReportMetricRow("Ошибки формы (блок монохром):", "${result.shapeErrors}", valueColor = if (result.shapeErrors > 0) Color(0xFFFF5252) else Color.White)
-        ReportMetricRow("Ложные тревоги (FA):", "${result.wrongClicks}", valueColor = if (result.wrongClicks > 0) Color(0xFFFFD54F) else Color.White)
+        ReportMetricRow(
+            label = "Ошибки связывания (форма + цвет):",
+            value = "${result.extraClicks}",
+            valueColor = if (result.extraClicks > 0) CogDangerRed else CogTextPrimary
+        )
+        ReportMetricRow(
+            label = "Ошибки формы (блок монохром):",
+            value = "${result.shapeErrors}",
+            valueColor = if (result.shapeErrors > 0) CogDangerRed else CogTextPrimary
+        )
+        ReportMetricRow(
+            label = "Ложные тревоги (FA):",
+            value = "${result.wrongClicks}",
+            valueColor = if (result.wrongClicks > 0) CogWarningAmber else CogTextPrimary
+        )
     }
 }

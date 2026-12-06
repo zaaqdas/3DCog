@@ -4,9 +4,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -35,6 +33,7 @@ fun VsmbtTestScreen(
     var completedResult by remember { mutableStateOf<VsmbtResult?>(null) }
 
     BackHandler(enabled = isTestStarted) { }
+    CogKeepScreenOn(keepOn = isTestStarted)
 
     val vsmbtColors = listOf(
         Color(0xFFE53935), Color(0xFF1E88E5), Color(0xFF43A047), Color(0xFFFDD835),
@@ -94,60 +93,20 @@ fun VsmbtTestScreen(
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "ТЕСТ ПАРРА (PR / VSMBT)",
-                    style = MaterialTheme.typography.titleLarge,
-                    color = CogLightBlue
-                )
-                Button(
-                    onClick = onBackToMenu,
-                    colors = ButtonDefaults.buttonColors(containerColor = CogSurfaceVariant),
-                    modifier = Modifier.height(40.dp),
-                    contentPadding = PaddingValues(horizontal = 16.dp)
-                ) {
-                    Text(
-                        text = "В МЕНЮ",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CogTextPrimary
-                    )
-                }
-            }
+            CogTestTopBar(
+                title = "ТЕСТ ПАРРА (PR / VSMBT)",
+                onBackToMenu = onBackToMenu
+            )
 
-            Card(
-                colors = CardDefaults.cardColors(containerColor = CogSurface),
-                modifier = Modifier
-                    .widthIn(max = 680.dp)
-                    .fillMaxWidth()
-                    .border(1.5.dp, CogBorder, RoundedCornerShape(14.dp))
-            ) {
-                Column(
-                    modifier = Modifier.padding(22.dp),
-                    verticalArrangement = Arrangement.spacedBy(10.dp)
-                ) {
-                    Text(
-                        text = "ИНСТРУКЦИЯ:",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CogWarningAmber
-                    )
-                    Text(
-                        text = TestInstructions.PARRA_MAIN_1,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Text(
-                        text = TestInstructions.PARRA_MAIN_2,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                    Text(
-                        text = TestInstructions.PARRA_MAIN_3,
-                        style = MaterialTheme.typography.bodyLarge
-                    )
-                }
-            }
+            CogInstructionCard(
+                text = listOf(
+                    TestInstructions.PARRA_MAIN_1,
+                    TestInstructions.PARRA_MAIN_2,
+                    TestInstructions.PARRA_MAIN_3
+                ).joinToString("\n\n"),
+                maxWidth = 680.dp,
+                modifier = Modifier.weight(1f, fill = false)
+            )
 
             Button(
                 onClick = {
@@ -206,27 +165,18 @@ fun VsmbtTestScreen(
                 }
             }
 
-            Box(
+            CogExitCircleButton(
+                onClick = {
+                    engine.isPlaying = false
+                    completedResult = null
+                    isTestStarted = false
+                    onBackToMenu()
+                },
                 modifier = Modifier
                     .align(Alignment.TopEnd)
                     .padding(top = 12.dp, end = 16.dp)
                     .size(42.dp)
-                    .background(Color(0xFF2C1616), shape = CircleShape)
-                    .border(2.dp, CogDangerRed, CircleShape)
-                    .clickable {
-                        engine.isPlaying = false
-                        completedResult = null
-                        isTestStarted = false
-                        onBackToMenu()
-                    },
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    text = "Ø",
-                    color = CogDangerRed,
-                    style = MaterialTheme.typography.titleLarge
-                )
-            }
+            )
 
             if (completedResult == null &&
                 engine.currentPhase != VsmbtPhase.INSTRUCTION &&

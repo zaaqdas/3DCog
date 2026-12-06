@@ -1,5 +1,6 @@
 package com.test.nbackgame
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -101,6 +102,7 @@ class VsmbtEngine(private val username: String) {
         instructionButtonText = btnText
         currentPhase = VsmbtPhase.INSTRUCTION
     }
+
     private fun setupClinicalStage(stage: ClinicalStage) {
         clinicalStage = stage
         stageCorrectCount = 0
@@ -281,16 +283,16 @@ class VsmbtEngine(private val username: String) {
     fun startInputStage() {
         currentPhase = VsmbtPhase.TEST_DISPLAY
         statusText = if (isDemoMode) "ОБУЧЕНИЕ: Состав изменился?" else "Состав ИЗМЕНИЛСЯ?"
-        startRoundTimeMs = System.currentTimeMillis()
+        startRoundTimeMs = SystemClock.elapsedRealtime()
     }
 
     fun handleUserAnswer(userPressedDifferent: Boolean): VsmbtResult? {
         if (currentPhase != VsmbtPhase.TEST_DISPLAY) return null
-        val now = System.currentTimeMillis()
+        val now = SystemClock.elapsedRealtime()
         if (now - lastAnswerClickMs < 220L) return null
         lastAnswerClickMs = now
 
-        val rt = now - startRoundTimeMs
+        val rt = (now - startRoundTimeMs).coerceAtLeast(0L)
 
         val isCorrect = (userPressedDifferent == isDifferentRound)
         if (isCorrect) {

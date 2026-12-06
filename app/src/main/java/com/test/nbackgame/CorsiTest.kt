@@ -2,17 +2,14 @@ package com.test.nbackgame
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.test.nbackgame.ui.theme.*
 import kotlinx.coroutines.delay
@@ -34,7 +31,9 @@ fun CorsiTestScreen(username: String, onNavigateToReport: (CorsiTestResult) -> U
 
     var isTestStarted by remember { mutableStateOf(false) }
     var isBackwardModeSelected by remember { mutableStateOf(false) }
+
     BackHandler(enabled = isTestStarted) { }
+    CogKeepScreenOn(keepOn = isTestStarted)
 
     val adaptiveBlocks = remember {
         listOf(
@@ -105,7 +104,7 @@ fun CorsiTestScreen(username: String, onNavigateToReport: (CorsiTestResult) -> U
         Box(
             modifier = Modifier
                 .fillMaxSize()
-                .background(CogSurface)
+                .background(CogBackground)
                 .statusBarsPadding()
                 .navigationBarsPadding()
                 .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -113,74 +112,35 @@ fun CorsiTestScreen(username: String, onNavigateToReport: (CorsiTestResult) -> U
         ) {
             Column(
                 modifier = Modifier
-                    .widthIn(max = 640.dp)
+                    .widthIn(max = 660.dp)
                     .fillMaxHeight(),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.SpaceBetween
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = "ТЕСТ КОРСИ: НАСТРОЙКА И ПРАВИЛА",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = CogTextPrimary
-                    )
-                    Button(
-                        onClick = onBackToMenu,
-                        colors = ButtonDefaults.buttonColors(containerColor = CogSurfaceVariant),
-                        modifier = Modifier.height(36.dp),
-                        contentPadding = PaddingValues(horizontal = 14.dp)
-                    ) {
-                        Text(
-                            text = "В МЕНЮ",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = CogTextPrimary
-                        )
-                    }
-                }
+                CogTestTopBar(
+                    title = "ТЕСТ КОРСИ: НАСТРОЙКА И ПРАВИЛА",
+                    onBackToMenu = onBackToMenu
+                )
 
-                Card(
-                    colors = CardDefaults.cardColors(containerColor = CogSurfaceVariant),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .weight(1f, fill = false)
-                        .padding(vertical = 10.dp)
-                        .border(1.dp, CogBorder, RoundedCornerShape(10.dp))
-                ) {
-                    Column(
-                        modifier = Modifier.padding(20.dp),
-                        verticalArrangement = Arrangement.Center,
-                        horizontalAlignment = Alignment.CenterHorizontally
-                    ) {
-                        Text(
-                            text = "ИНСТРУКЦИЯ К ТЕСТУ:",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = CogWarningAmber
-                        )
-                        Spacer(modifier = Modifier.height(8.dp))
-                        Text(
-                            text = if (isBackwardModeSelected) {
-                                TestInstructions.CORSI_BACKWARD
-                            } else {
-                                TestInstructions.CORSI_DIRECT
-                            },
-                            style = MaterialTheme.typography.bodyLarge,
-                            textAlign = TextAlign.Center
-                        )
-
-                        Spacer(modifier = Modifier.height(14.dp))
+                CogInstructionCard(
+                    text = if (isBackwardModeSelected) {
+                        TestInstructions.CORSI_BACKWARD
+                    } else {
+                        TestInstructions.CORSI_DIRECT
+                    },
+                    title = "ИНСТРУКЦИЯ К ТЕСТУ:",
+                    maxWidth = 660.dp,
+                    modifier = Modifier.weight(1f, fill = false),
+                    extraContent = {
+                        Spacer(modifier = Modifier.height(6.dp))
                         HorizontalDivider(color = CogBorder, thickness = 1.dp, modifier = Modifier.width(200.dp))
-                        Spacer(modifier = Modifier.height(12.dp))
+                        Spacer(modifier = Modifier.height(4.dp))
 
                         Text(
                             text = "РЕЖИМ ТЕСТИРОВАНИЯ:",
                             style = MaterialTheme.typography.labelMedium,
                             color = CogTextMuted
                         )
-                        Spacer(modifier = Modifier.height(6.dp))
                         Row(
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -208,7 +168,7 @@ fun CorsiTestScreen(username: String, onNavigateToReport: (CorsiTestResult) -> U
                             )
                         }
                     }
-                }
+                )
 
                 Button(
                     onClick = {
@@ -277,25 +237,15 @@ fun CorsiTestScreen(username: String, onNavigateToReport: (CorsiTestResult) -> U
                     style = MaterialTheme.typography.bodyMedium
                 )
 
-                Box(
-                    modifier = Modifier
-                        .size(38.dp)
-                        .background(Color(0xFF2C1616), shape = CircleShape)
-                        .border(2.dp, CogDangerRed, CircleShape)
-                        .clickable {
-                            engine.isPlaying = false
-                            isAllowInput = false
-                            isTestStarted = false
-                            onBackToMenu()
-                        },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Ø",
-                        color = CogDangerRed,
-                        style = MaterialTheme.typography.titleMedium
-                    )
-                }
+                CogExitCircleButton(
+                    onClick = {
+                        engine.isPlaying = false
+                        isAllowInput = false
+                        isTestStarted = false
+                        onBackToMenu()
+                    },
+                    modifier = Modifier.size(38.dp)
+                )
             }
 
             BoxWithConstraints(

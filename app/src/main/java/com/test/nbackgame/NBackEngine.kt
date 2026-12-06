@@ -1,5 +1,6 @@
 package com.test.nbackgame
 
+import android.os.SystemClock
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
@@ -9,47 +10,23 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 // ============================================================================
-// ИЗОЛИРОВАННЫЙ БЛОК ТРЕНИРОВОК (0-ШАГ И 1-ШАГ)
-// Чтобы отключить тренировки в будущем, поменяйте ENABLE_TUTORIALS на false.
+// ИЗОЛИРОВАННЫЙ БЛОК ТРЕНИРОВКИ 0-ШАГ
 // ============================================================================
 object NBackTutorialHelper {
-    const val ENABLE_TUTORIALS = true
     const val TUTORIAL_0STEP_PARAM = -1
-    const val TUTORIAL_1STEP_PARAM = -2
-    const val TUTORIAL_1STEP_WAIT_MS = 10000L
 
-    // 6 показов для тренировки 0-ШАГ: 1 опорный + 5 оценочных, среди которых ровно 2 совпадения ("ДА")
-    fun generateRandom6Sequence0Step(rand: Random): List<Int> {
+    // 7 показов: 1 опорный + 6 оценочных ходов, среди которых ровно 2 совпадения ("ДА")
+    fun generateRandom7Sequence0Step(rand: Random): List<Int> {
         val seq = mutableListOf<Int>()
         seq.add((0..8).random(rand)) // 0-й ход — опорный
 
-        // Из 5 оценочных ходов (индексы 1..5) выбираем ровно 2 позиции для повтора ("ДА")
-        val matchFlags = listOf(true, true, false, false, false).shuffled(rand)
+        val matchFlags = listOf(true, true, false, false, false, false).shuffled(rand)
         for (isMatch in matchFlags) {
             val prevCell = seq.last()
             if (isMatch) {
                 seq.add(prevCell)
             } else {
                 val other = (0..8).filter { it != prevCell }.random(rand)
-                seq.add(other)
-            }
-        }
-        return seq
-    }
-
-    // 10 клеток для 1-ШАГ (через 1 клетку): 2 опорных + 8 оценочных (4 "Да" и 4 "Нет")
-    fun generateFixed10Sequence1Step(rand: Random): List<Int> {
-        val seq = mutableListOf<Int>()
-        seq.add((0..8).random(rand))
-        seq.add((0..8).filter { it != seq[0] }.random(rand))
-
-        val pattern = listOf(false, true, false, true, false, true, false, true)
-        for (isTarget in pattern) {
-            val matchCell = seq[seq.size - 2]
-            if (isTarget) {
-                seq.add(matchCell)
-            } else {
-                val other = (0..8).filter { it != matchCell && it != seq.last() }.random(rand)
                 seq.add(other)
             }
         }
@@ -64,6 +41,7 @@ class NBackEngine(private val username: String) {
     var isPlaying by mutableStateOf(false)
     var isAborted by mutableStateOf(false)
     var showInstructions by mutableStateOf(true)
+    var showTrainingSummary by mutableStateOf(false)
     var activeCell by mutableStateOf<Int?>(null)
     var currentTrial by mutableIntStateOf(0)
     var feedbackMessage by mutableStateOf("Приготовьтесь к тесту")
@@ -78,7 +56,7 @@ class NBackEngine(private val username: String) {
     // 3. Внутренние рабочие данные
     private val correctReactionTimes = mutableStateListOf<Long>()
     private val blockHistory = mutableStateListOf<Int>()
-    private val rand = Random(System.currentTimeMillis())
+    private val rand = Random(SystemClock.elapsedRealtime())
 
     private var trialStartTime = 0L
     private var currentCorrectAnswer = false
@@ -89,33 +67,53 @@ class NBackEngine(private val username: String) {
     val isTutorial0Step: Boolean
         get() = nParam == NBackTutorialHelper.TUTORIAL_0STEP_PARAM
 
-    val isTutorial1Step: Boolean
-        get() = nParam == NBackTutorialHelper.TUTORIAL_1STEP_PARAM
-
-    val isAnyTutorial: Boolean
-        get() = isTutorial0Step || isTutorial1Step
-
     val effectiveN: Int
-        get() = when {
-            isTutorial0Step -> 1
-            isTutorial1Step -> 2
-            else -> nParam
-        }
+        get() = if (isTutorial0Step) 1 else nParam
 
     val totalTrials: Int
         get() = when {
             nParam == 0 -> 6
-            isTutorial0Step -> 6
-            isTutorial1Step -> 10
+            isTutorial0Step -> 7 // 1 опорный + 6 оценочных ходов
             else -> (20 + nParam)
         }
 
     val areButtonsVisible: Boolean
         get() = isPlaying && (nParam == 0 || currentTrial >= effectiveN)
 
+    val avgTrainingRtMs: Long
+        get() = if (correctReactionTimes.isNotEmpty()) correctReactionTimes.average().toLong() else 0L
+
     fun startRound() {
         isPlaying = true
         showInstructions = false
+        showTrainingSummary = false
+    }
+
+    fun start0StepTraining() {
+        nParam = NBackTutorialHelper.TUTORIAL_0STEP_PARAM
+        startRound()
+    }
+
+    fun start0StepMainTest() {
+        nParam = 1
+        startRound()
+    }
+
+    fun returnFromTrainingToInstruction() {
+        nParam = 1
+        showTrainingSummary = false
+        showInstructions = true
+        feedbackMessage = "Тренировка завершена. Вы можете повторить тренинг или начать зачетный тест."
+    }
+
+    fun advanceToNextLevel(nextNParam: Int) {
+        nParam = nextNParam
+        isPlaying = false
+        isAborted = false
+        showTrainingSummary = false
+        showInstructions = true
+        val displayStep = nextNParam - 1
+        feedbackMessage = "Уровень пройден! Переход на ${displayStep}-ШАГ."
     }
 
     fun prepareBlock() {
@@ -127,7 +125,7 @@ class NBackEngine(private val username: String) {
         correctRejsCount = 0
         correctReactionTimes.clear()
         tripleSeriesCount = 0
-        feedbackMessage = if (isAnyTutorial || nParam == 0) "Приготовьтесь..." else ""
+        feedbackMessage = if (isTutorial0Step || nParam == 0) "Приготовьтесь..." else ""
 
         fixedSequence = when {
             nParam == 0 -> {
@@ -135,8 +133,7 @@ class NBackEngine(private val username: String) {
                 val nonTargets = List(4) { (0..8).filter { it != 4 }.random(rand) }
                 (targets + nonTargets).shuffled(rand)
             }
-            isTutorial0Step -> NBackTutorialHelper.generateRandom6Sequence0Step(rand)
-            isTutorial1Step -> NBackTutorialHelper.generateFixed10Sequence1Step(rand)
+            isTutorial0Step -> NBackTutorialHelper.generateRandom7Sequence0Step(rand)
             else -> emptyList()
         }
     }
@@ -150,7 +147,7 @@ class NBackEngine(private val username: String) {
                 nextPos = fixedSequence[currentTrial]
                 isMatch = (nextPos == 4)
             }
-            isAnyTutorial -> {
+            isTutorial0Step -> {
                 nextPos = fixedSequence[currentTrial]
                 isMatch = (currentTrial >= effectiveN) && (nextPos == blockHistory[blockHistory.size - effectiveN])
             }
@@ -202,7 +199,7 @@ class NBackEngine(private val username: String) {
         currentCorrectAnswer = isMatch
         currentTrialPosition = nextPos
         activeCell = nextPos
-        trialStartTime = System.currentTimeMillis()
+        trialStartTime = SystemClock.elapsedRealtime()
         return nextPos
     }
 
@@ -214,10 +211,10 @@ class NBackEngine(private val username: String) {
         if (!hasAnsweredInCurrentTrial && isScoredTrial) {
             if (currentCorrectAnswer) {
                 missesCount++
-                if (isAnyTutorial) feedbackMessage = "❌ ОШИБКА! Нужно было нажать ДА"
+                if (isTutorial0Step) feedbackMessage = "❌ ОШИБКА! Нужно было нажать ДА"
             } else {
                 correctRejsCount++
-                if (isAnyTutorial) feedbackMessage = "✅ ПРАВИЛЬНО!"
+                if (isTutorial0Step) feedbackMessage = "✅ ПРАВИЛЬНО!"
             }
         }
         blockHistory.add(currentTrialPosition)
@@ -229,7 +226,7 @@ class NBackEngine(private val username: String) {
         if (nParam != 0 && currentTrial < effectiveN) return
 
         hasAnsweredInCurrentTrial = true
-        val rt = System.currentTimeMillis() - trialStartTime
+        val rt = (SystemClock.elapsedRealtime() - trialStartTime).coerceAtLeast(0L)
 
         if (userPressedYes == currentCorrectAnswer) {
             if (userPressedYes) {
@@ -239,11 +236,11 @@ class NBackEngine(private val username: String) {
                 correctRejsCount++
             }
             if (nParam == 0) feedbackMessage = "✅ Верно!"
-            else if (isAnyTutorial) feedbackMessage = "✅ ПРАВИЛЬНО!"
+            else if (isTutorial0Step) feedbackMessage = "✅ ПРАВИЛЬНО!"
         } else {
             if (userPressedYes) falseAlarmsCount++ else missesCount++
             if (nParam == 0) feedbackMessage = "❌ Ошибка!"
-            else if (isAnyTutorial) feedbackMessage = "❌ ОШИБКА!"
+            else if (isTutorial0Step) feedbackMessage = "❌ ОШИБКА!"
         }
     }
 
@@ -251,16 +248,12 @@ class NBackEngine(private val username: String) {
         isPlaying = false
         activeCell = null
 
+        // Этап 1: Центральный квадрат (6 показов, минимум 5 правильных)
         if (nParam == 0) {
             val correctDemo = hitsCount + correctRejsCount
             if (correctDemo >= 5) {
-                if (NBackTutorialHelper.ENABLE_TUTORIALS) {
-                    nParam = NBackTutorialHelper.TUTORIAL_0STEP_PARAM
-                    feedbackMessage = "Разминка центра пройдена ($correctDemo из 6). Переход к обучению 0-ШАГ."
-                } else {
-                    nParam = 1
-                    feedbackMessage = "Разминка пройдена ($correctDemo из 6). Переход на 0-ШАГ!"
-                }
+                nParam = 1
+                feedbackMessage = "Разминка центра пройдена ($correctDemo из 6). Выберите «Тренинг» или «Тест» 0-ШАГ."
                 showInstructions = true
             } else {
                 isAborted = true
@@ -269,22 +262,14 @@ class NBackEngine(private val username: String) {
             return null
         }
 
+        // Этап 2А: Тренинг 0-ШАГ -> показываем карточку результатов тренинга
         if (isTutorial0Step) {
-            val correctTut = hitsCount + correctRejsCount
-            nParam = 1
-            feedbackMessage = "Пробный вариант завершен ($correctTut из 5). Теперь основной тест 0-ШАГ!"
-            showInstructions = true
+            showTrainingSummary = true
+            showInstructions = false
             return null
         }
 
-        if (isTutorial1Step) {
-            val correctTut = hitsCount + correctRejsCount
-            nParam = 2
-            feedbackMessage = "Тренировка 1-ШАГ завершена ($correctTut из 8). Теперь основной тест 1-ШАГ!"
-            showInstructions = true
-            return null
-        }
-
+        // Этап 2Б / Этап 3+: Зачетный раунд -> считаем метрики и всегда возвращаем отчет
         val totalT = hitsCount + missesCount
         val totalNT = falseAlarmsCount + correctRejsCount
 
@@ -319,20 +304,7 @@ class NBackEngine(private val username: String) {
         )
         PocketDatabase.saveStat(username, reportResult)
 
-        return if (dPrime >= 2.0f && nParam < 4) {
-            if (nParam == 1 && NBackTutorialHelper.ENABLE_TUTORIALS) {
-                nParam = NBackTutorialHelper.TUTORIAL_1STEP_PARAM
-                feedbackMessage = "Уровень 0-ШАГ пройден (d': ${String.format("%.2f", dPrime)})! Переход к тренировке 1-ШАГ."
-            } else {
-                nParam += 1
-                val nextDisplayStep = nParam - 1
-                feedbackMessage = "Уровень пройден (d': ${String.format("%.2f", dPrime)})! Переход на ${nextDisplayStep}-ШАГ."
-            }
-            showInstructions = true
-            null
-        } else {
-            showInstructions = true
-            reportResult
-        }
+        showInstructions = true
+        return reportResult
     }
 }
