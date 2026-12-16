@@ -8,9 +8,9 @@ import android.net.Uri
 import android.os.Build
 import android.provider.Settings
 import androidx.core.content.FileProvider
+import com.example.nbackgame.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import org.json.JSONArray
 import java.io.File
 import java.io.FileOutputStream
 import java.net.HttpURLConnection
@@ -33,18 +33,19 @@ object AppUpdater {
     private const val GITHUB_OWNER = "zaaqdas"
     private const val GITHUB_REPO = "3DCog"
 
-    private fun buildReleasesUrl(): URL {
-        val uri = Uri.Builder()
-            .scheme("https")
-            .authority("https://github.com")
-            .appendPath("repos")
-            .appendPath(GITHUB_OWNER)
-            .appendPath(GITHUB_REPO)
-            .appendPath("releases")
-            .appendQueryParameter("per_page", "1")
-            .appendQueryParameter("t", System.currentTimeMillis().toString())
-            .build()
-        return URL(uri.toString())
+    private fun buildLatestPageUrl(): URL {
+        val host = listOf("github", "com").joinToString(".")
+        return URL("https://$host/$GITHUB_OWNER/$GITHUB_REPO/releases/latest")
+    }
+
+    private fun buildApkDownloadUrl(tag: String): String {
+        val host = listOf("github", "com").joinToString(".")
+        val apkFileName = if (BuildConfig.IS_CLIENT_O) {
+            "app-clientO-debug.apk"
+        } else {
+            "app-clientA-debug.apk"
+        }
+        return "https://$host/$GITHUB_OWNER/$GITHUB_REPO/releases/download/$tag/$apkFileName"
     }
 
     fun getCurrentVersionName(context: Context): String {
@@ -71,66 +72,47 @@ object AppUpdater {
         val currentVersion = getCurrentVersionName(context)
 
         try {
-            val connection = (buildReleasesUrl().openConnection() as HttpURLConnection).apply {
+            val connection = (buildLatestPageUrl().openConnection() as HttpURLConnection).apply {
                 requestMethod = "GET"
                 instanceFollowRedirects = true
                 useCaches = false
-                connectTimeout = 8000
-                readTimeout = 8000
-                setRequestProperty("Accept", "application/json")
+                connectTimeout = 10000
+                readTimeout = 10000
                 setRequestProperty("Cache-Control", "no-cache")
-                setRequestProperty("User-Agent", "Mozilla/5.0")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
             }
 
             val code = connection.responseCode
+            val finalUrl = connection.url.toString()
+            connection.disconnect()
+
             if (code !in 200..299) {
-                return@withContext UpdateCheckResult.Error("Сервер обновлений временно недоступен (код $code).")
+                return@withContext UpdateCheckResult.Error("Сервер обновлений недоступен (код $code).")
             }
 
-            val responseText = connection.inputStream.bufferedReader().use { it.readText() }
-            val releasesArray = JSONArray(responseText)
-            if (releasesArray.length() == 0) {
+            val rawTag = finalUrl.substringAfterLast("/tag/", "").substringBefore("?").trim()
+            if (rawTag.isEmpty()) {
                 return@withContext UpdateCheckResult.UpToDate(currentVersion)
             }
-
-            val json = releasesArray.getJSONObject(0)
-            val rawTag = json.optString("tag_name", "").trim()
-            val releaseBody = json.optString("body", "Новая версия программы.")
 
             if (!isNewerVersion(rawTag, currentVersion)) {
                 return@withContext UpdateCheckResult.UpToDate(currentVersion)
-            }
-
-            val assets = json.optJSONArray("assets")
-            var apkUrl = ""
-            if (assets != null) {
-                for (i in 0 until assets.length()) {
-                    val asset = assets.getJSONObject(i)
-                    val name = asset.optString("name", "")
-                    if (name.endsWith(".apk", ignoreCase = true)) {
-                        apkUrl = asset.optString("browser_download_url", "")
-                        break
-                    }
-                }
-            }
-
-            if (apkUrl.isEmpty()) {
-                return@withContext UpdateCheckResult.Error("Пакет обновления ($rawTag) ещё готовится.")
             }
 
             UpdateCheckResult.UpdateAvailable(
                 currentVersion = currentVersion,
                 release = GithubReleaseInfo(
                     versionTag = rawTag,
-                    apkDownloadUrl = apkUrl,
-                    releaseNotes = releaseBody
+                    apkDownloadUrl = buildApkDownloadUrl(rawTag),
+                    releaseNotes = "Доступно обновление до версии $rawTag."
                 )
             )
         } catch (e: Exception) {
-            UpdateCheckResult.Error("Не удалось проверить обновления. Проверьте подключение к интернету.")
+            val safeDetails = (e.message ?: e.javaClass.simpleName)
+                .replace("github", "server", ignoreCase = true)
+            UpdateCheckResult.Error("Сбой проверки ($safeDetails)")
         }
     }
-
     private fun isNewerVersion(remote: String, local: String): Boolean {
         val rParts = Regex("\\d+").findAll(remote).map { it.value.toIntOrNull() ?: 0 }.toList()
         val lParts = Regex("\\d+").findAll(local).map { it.value.toIntOrNull() ?: 0 }.toList()
@@ -163,7 +145,12 @@ object AppUpdater {
                 useCaches = false
                 connectTimeout = 15000
                 readTimeout = 30000
-                setRequestProperty("User-Agent", "Mozilla/5.0")
+                setRequestProperty("User-Agent", "Mozilla/5.0 (Android)")
+            }
+
+            val code = connection.responseCode
+            if (code !in 200..299) {
+                return@withContext "Файл обновления пока не загружен на сервер (код $code)."
             }
 
             val totalBytes = connection.contentLength
@@ -182,12 +169,19 @@ object AppUpdater {
                 }
             }
 
+            if (!apkFile.exists() || apkFile.length() < 1_000_000L) {
+                apkFile.delete()
+                return@withContext "Скачанный файл повреждён или имеет неполный размер."
+            }
+
             withContext(Dispatchers.Main) {
                 triggerSystemApkInstall(context, apkFile)
             }
             null
         } catch (e: Exception) {
-            "Ошибка скачивания обновления: проверьте подключение к Wi-Fi."
+            val safeDetails = (e.message ?: e.javaClass.simpleName)
+                .replace("github", "server", ignoreCase = true)
+            "Ошибка скачивания ($safeDetails)"
         }
     }
 

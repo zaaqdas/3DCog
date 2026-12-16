@@ -99,6 +99,7 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
             errorMessage = "Ошибка создания профиля"
         }
     }
+
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -119,12 +120,18 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
                 .border(1.5.dp, Color(0xFF3A3A3A), RoundedCornerShape(14.dp))
         ) {
             Column(modifier = Modifier.padding(18.dp)) {
-                Text(
-                    text = "3D-COG • ПРОФИЛИ",
-                    fontSize = 20.sp,
-                    fontWeight = FontWeight.Bold,
-                    color = Color(0xFF64B5F6)
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    CelticTriquetraLogo(size = 28.dp, color = Color(0xFF64B5F6))
+                    Text(
+                        text = "3D-COG • ПРОФИЛИ",
+                        fontSize = 20.sp,
+                        fontWeight = FontWeight.Bold,
+                        color = Color(0xFF64B5F6)
+                    )
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Text(
                     text = "Нажмите на профиль для быстрого входа или создайте новый справа:",
@@ -248,7 +255,6 @@ fun AuthScreen(onAuthSuccess: (User) -> Unit) {
                             Text("РЕГИСТРАЦИЯ", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White)
                         }
                     }
-
                     OutlinedTextField(
                         value = nameInput,
                         onValueChange = {

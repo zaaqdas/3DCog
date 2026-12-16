@@ -30,13 +30,14 @@ data class NBackTestResult(
     override val misses: Int,
     override val extraClicks: Int = 0
 ) : BaseTestResult {
+    private val displayStep: Int get() = (nLevel - 1).coerceAtLeast(0)
     override val testTag: String get() = "[NB]"
-    override val levelName: String get() = "N-Back ($nLevel-ШАГ)"
+    override val levelName: String get() = "N-Back ($displayStep-ШАГ)"
     override val mainMetric: String get() = "d':${String.format(Locale.US, "%.2f", dPrime)}"
     override fun toReportString(): String {
         val dStr = String.format(Locale.US, "%.2f", dPrime)
         val cvStr = String.format(Locale.US, "%.2f", cvRt)
-        return "$nLevel-ШАГ ➔ d':$dStr | Точность:$accuracyPct% | HR:$hrPct% | FA:$farPct% | RT:${avgRtMs}мс | CV:$cvStr | ПР:$misses"
+        return "$displayStep-ШАГ ➔ d':$dStr | Точность:$accuracyPct% | HR:$hrPct% | FA:$farPct% | RT:${avgRtMs}мс | CV:$cvStr | ПР:$misses"
     }
 }
 
@@ -137,7 +138,6 @@ fun ReportMetricRow(
         )
     }
 }
-
 @Composable
 fun NBackReportScreen(
     result: NBackTestResult,
@@ -146,7 +146,6 @@ fun NBackReportScreen(
 ) {
     val displayStep = (result.nLevel - 1).coerceAtLeast(0)
     val canAdvance = (result.dPrime >= 2.0f) && (result.nLevel < 4) && (onContinueNextLevel != null)
-    val nextDisplayStep = result.nLevel
 
     UnifiedReportScaffold(
         title = "ОТЧЕТ ПО ТЕСТУ N-BACK ($displayStep-ШАГ)",
@@ -169,11 +168,11 @@ fun NBackReportScreen(
                         onClick = { onContinueNextLevel!!.invoke(result.nLevel + 1) },
                         colors = ButtonDefaults.buttonColors(containerColor = CogSuccessGreen),
                         modifier = Modifier
-                            .width(260.dp)
+                            .width(280.dp)
                             .height(50.dp),
                         shape = RoundedCornerShape(8.dp)
                     ) {
-                        Text("ПЕРЕЙТИ НА ${nextDisplayStep}-ШАГ", style = MaterialTheme.typography.labelLarge, color = CogTextPrimary)
+                        Text("ПЕРЕЙТИ НА СЛЕДУЮЩИЙ УРОВЕНЬ", style = MaterialTheme.typography.labelLarge, color = CogTextPrimary)
                     }
                 }
             } else {
@@ -210,6 +209,7 @@ fun NBackReportScreen(
         )
     }
 }
+
 @Composable
 fun CorsiReportScreen(result: CorsiTestResult, onCloseReport: () -> Unit) {
     UnifiedReportScaffold(

@@ -21,6 +21,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.nbackgame.BuildConfig
 import com.test.nbackgame.ui.theme.*
 import kotlinx.coroutines.launch
 
@@ -37,6 +38,7 @@ class MainActivity : ComponentActivity() {
         }
     }
 }
+
 @Composable
 fun MainNavigation() {
     var currentUser by remember { mutableStateOf<User?>(null) }
@@ -105,8 +107,6 @@ fun MainNavigation() {
         }
     }
 }
-
-
 @Composable
 fun MenuScreen(
     user: User,
@@ -130,6 +130,41 @@ fun MenuScreen(
     var updateDialogMessage by remember { mutableStateOf("") }
     var pendingRelease by remember { mutableStateOf<GithubReleaseInfo?>(null) }
 
+    var isInfoMenuExpanded by remember { mutableStateOf(false) }
+    var activeDocSection by remember { mutableStateOf<ClientODocSection?>(null) }
+
+    val triggerUpdateCheck: () -> Unit = {
+        if (!isCheckingUpdate && !isDownloadingUpdate) {
+            isCheckingUpdate = true
+            coroutineScope.launch {
+                val res = AppUpdater.checkForUpdates(context)
+                isCheckingUpdate = false
+                when (res) {
+                    is UpdateCheckResult.NoWifi -> {
+                        pendingRelease = null
+                        updateDialogTitle = "Нет подключения по Wi-Fi"
+                        updateDialogMessage = "Подключите планшет к сети Wi-Fi для проверки и загрузки обновлений."
+                    }
+                    is UpdateCheckResult.UpToDate -> {
+                        pendingRelease = null
+                        updateDialogTitle = "Обновления не требуются"
+                        updateDialogMessage = "Установлена актуальная версия программы (v${res.currentVersion})."
+                    }
+                    is UpdateCheckResult.UpdateAvailable -> {
+                        pendingRelease = res.release
+                        updateDialogTitle = "Доступна новая версия ${res.release.versionTag}"
+                        updateDialogMessage = "Текущая версия: v${res.currentVersion}\n\nИзменения:\n${res.release.releaseNotes}"
+                    }
+                    is UpdateCheckResult.Error -> {
+                        pendingRelease = null
+                        updateDialogTitle = "Проверка обновлений"
+                        updateDialogMessage = res.message
+                    }
+                }
+            }
+        }
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -146,56 +181,94 @@ fun MenuScreen(
             verticalAlignment = Alignment.CenterVertically
         ) {
             Row(verticalAlignment = Alignment.CenterVertically) {
+                CelticTriquetraLogo(size = 26.dp, color = CogLightBlue)
+                Spacer(modifier = Modifier.width(10.dp))
                 Text(
                     text = "3D-COG • КОГНИТИВНОЕ ТЕСТИРОВАНИЕ",
                     style = MaterialTheme.typography.titleMedium,
                     color = CogLightBlue
                 )
                 Spacer(modifier = Modifier.width(12.dp))
-                OutlinedButton(
-                    onClick = {
-                        if (!isCheckingUpdate && !isDownloadingUpdate) {
-                            isCheckingUpdate = true
-                            coroutineScope.launch {
-                                val res = AppUpdater.checkForUpdates(context)
-                                isCheckingUpdate = false
-                                when (res) {
-                                    is UpdateCheckResult.NoWifi -> {
-                                        pendingRelease = null
-                                        updateDialogTitle = "Нет подключения по Wi-Fi"
-                                        updateDialogMessage = "Подключите планшет к сети Wi-Fi для проверки и загрузки обновлений."
-                                    }
-                                    is UpdateCheckResult.UpToDate -> {
-                                        pendingRelease = null
-                                        updateDialogTitle = "Обновления не требуются"
-                                        updateDialogMessage = "Установлена актуальная версия программы (v${res.currentVersion})."
-                                    }
-                                    is UpdateCheckResult.UpdateAvailable -> {
-                                        pendingRelease = res.release
-                                        updateDialogTitle = "Доступна новая версия ${res.release.versionTag}"
-                                        updateDialogMessage = "Текущая версия: v${res.currentVersion}\n\nИзменения:\n${res.release.releaseNotes}"
-                                    }
-                                    is UpdateCheckResult.Error -> {
-                                        pendingRelease = null
-                                        updateDialogTitle = "Проверка обновлений"
-                                        updateDialogMessage = res.message
-                                    }
-                                }
+
+                Box {
+                    OutlinedButton(
+                        onClick = { isInfoMenuExpanded = true },
+                        modifier = Modifier.height(34.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp),
+                        shape = RoundedCornerShape(8.dp)
+                    ) {
+                        Text(
+                            text = if (isCheckingUpdate) "ПРОВЕРКА..." else "☰ ИНФО ▾",
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = CogWarningAmber
+                        )
+                    }
+
+                    DropdownMenu(
+                        expanded = isInfoMenuExpanded,
+                        onDismissRequest = { isInfoMenuExpanded = false },
+                        containerColor = CogSurface
+                    ) {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "О программе",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = CogTextPrimary
+                                )
+                            },
+                            onClick = {
+                                isInfoMenuExpanded = false
+                                activeDocSection = ClientODocSection.ABOUT
                             }
+                        )
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Описание тестов",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = CogTextPrimary
+                                )
+                            },
+                            onClick = {
+                                isInfoMenuExpanded = false
+                                activeDocSection = ClientODocSection.TESTS_DESCRIPTION
+                            }
+                        )
+                        if (BuildConfig.IS_CLIENT_O) {
+                            DropdownMenuItem(
+                                text = {
+                                    Text(
+                                        text = "Пояснительная записка",
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        color = CogTextPrimary
+                                    )
+                                },
+                                onClick = {
+                                    isInfoMenuExpanded = false
+                                    activeDocSection = ClientODocSection.EXPLANATORY_NOTE
+                                }
+                            )
                         }
-                    },
-                    modifier = Modifier.height(34.dp),
-                    contentPadding = PaddingValues(horizontal = 12.dp),
-                    shape = RoundedCornerShape(8.dp)
-                ) {
-                    Text(
-                        text = if (isCheckingUpdate) "ПРОВЕРКА..." else "↻ v$currentVersion",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = CogWarningAmber
-                    )
+                        HorizontalDivider(color = CogBorder)
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    text = "Обновление (↻ v$currentVersion)",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    fontWeight = FontWeight.Bold,
+                                    color = CogWarningAmber
+                                )
+                            },
+                            onClick = {
+                                isInfoMenuExpanded = false
+                                triggerUpdateCheck()
+                            }
+                        )
+                    }
                 }
             }
-
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Text(
                     text = "Испытуемый: ${user.name}$metaText",
@@ -339,7 +412,6 @@ fun MenuScreen(
                             }
                         }
                     }
-
                     if (userStats.isEmpty()) {
                         Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
                             Text(
@@ -370,6 +442,15 @@ fun MenuScreen(
             }
         }
     }
+
+    val selectedDoc = activeDocSection
+    if (selectedDoc != null) {
+        ClientODocDialog(
+            section = selectedDoc,
+            onDismiss = { activeDocSection = null }
+        )
+    }
+
     val dialogTitle = updateDialogTitle
     if (dialogTitle != null) {
         AlertDialog(

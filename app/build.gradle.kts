@@ -11,8 +11,8 @@ android {
         applicationId = "com.example.nbackgame"
         minSdk = 26
         targetSdk = 37
-        versionCode = 2
-        versionName = "1.3"
+        versionCode = 5
+        versionName = "1.5"
 
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         vectorDrawables {
@@ -20,9 +20,43 @@ android {
         }
     }
 
+    flavorDimensions += "edition"
+    productFlavors {
+        create("clientA") {
+            dimension = "edition"
+            buildConfigField("boolean", "IS_CLIENT_O", "false")
+        }
+        create("clientO") {
+            dimension = "edition"
+            buildConfigField("boolean", "IS_CLIENT_O", "true")
+        }
+    }
+
+    signingConfigs {
+        create("permanentKey") {
+            val keystoreFile = file("3dcog_release.jks")
+            if (keystoreFile.exists()) {
+                storeFile = keystoreFile
+                storePassword = "3DCogPass2026"
+                keyAlias = "3dcog"
+                keyPassword = "3DCogPass2026"
+            }
+        }
+    }
+
     buildTypes {
+        debug {
+            val permanent = signingConfigs.getByName("permanentKey")
+            if (permanent.storeFile?.exists() == true) {
+                signingConfig = permanent
+            }
+        }
         release {
             isMinifyEnabled = false
+            val permanent = signingConfigs.getByName("permanentKey")
+            if (permanent.storeFile?.exists() == true) {
+                signingConfig = permanent
+            }
             proguardFiles(
                 getDefaultProguardFile("proguard-android-optimize.txt"),
                 "proguard-rules.pro"
@@ -35,6 +69,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
     packaging {
         resources {

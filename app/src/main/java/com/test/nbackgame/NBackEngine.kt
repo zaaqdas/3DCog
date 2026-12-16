@@ -10,6 +10,16 @@ import kotlin.math.sqrt
 import kotlin.random.Random
 
 // ============================================================================
+// ЗАПИСЬ ШАГА ДЛЯ ОТЛАДОЧНОГО ОКНА КОНТРОЛЯ
+// ============================================================================
+data class DebugTrialLog(
+    val trialNumber: Int,      // Порядковый номер показа (1, 2, 3...)
+    val squareNumber: Int,     // Номер квадрата 1..9 (123 / 456 / 789)
+    val isTarget: Boolean,     // true -> Зеленый (ДА), false -> Красный (не нажимать)
+    val isReference: Boolean   // true -> Опорный ход в начале блока (нажимать еще нельзя)
+)
+
+// ============================================================================
 // ИЗОЛИРОВАННЫЙ БЛОК ТРЕНИРОВКИ 0-ШАГ
 // ============================================================================
 object NBackTutorialHelper {
@@ -47,6 +57,9 @@ class NBackEngine(private val username: String) {
     var feedbackMessage by mutableStateOf("Приготовьтесь к тесту")
     var hasAnsweredInCurrentTrial = false
 
+    // Лог ходов текущего раунда для отладочной панели слева
+    val debugTrialLogs = mutableStateListOf<DebugTrialLog>()
+
     // 2. Счетчики клинических событий
     var hitsCount by mutableIntStateOf(0)
     var falseAlarmsCount by mutableIntStateOf(0)
@@ -83,6 +96,19 @@ class NBackEngine(private val username: String) {
     val avgTrainingRtMs: Long
         get() = if (correctReactionTimes.isNotEmpty()) correctReactionTimes.average().toLong() else 0L
 
+    fun selectLevelForDebug(targetNParam: Int) {
+        nParam = targetNParam
+        isPlaying = false
+        isAborted = false
+        showTrainingSummary = false
+        showInstructions = true
+        debugTrialLogs.clear()
+        feedbackMessage = when (targetNParam) {
+            0 -> "Выбран уровень: РАЗМИНКА (ЦЕНТР)"
+            else -> "Выбран уровень: ${targetNParam - 1}-ШАГ"
+        }
+    }
+
     fun startRound() {
         isPlaying = true
         showInstructions = false
@@ -118,6 +144,7 @@ class NBackEngine(private val username: String) {
 
     fun prepareBlock() {
         blockHistory.clear()
+        debugTrialLogs.clear()
         currentTrial = 0
         hitsCount = 0
         falseAlarmsCount = 0
@@ -126,7 +153,6 @@ class NBackEngine(private val username: String) {
         correctReactionTimes.clear()
         tripleSeriesCount = 0
         feedbackMessage = if (isTutorial0Step || nParam == 0) "Приготовьтесь..." else ""
-
         fixedSequence = when {
             nParam == 0 -> {
                 val targets = listOf(4, 4)
@@ -195,6 +221,16 @@ class NBackEngine(private val username: String) {
             }
         }
 
+        val isReferenceTrial = (nParam != 0) && (currentTrial < effectiveN)
+        debugTrialLogs.add(
+            DebugTrialLog(
+                trialNumber = currentTrial + 1,
+                squareNumber = nextPos + 1,
+                isTarget = isMatch,
+                isReference = isReferenceTrial
+            )
+        )
+
         hasAnsweredInCurrentTrial = false
         currentCorrectAnswer = isMatch
         currentTrialPosition = nextPos
@@ -206,6 +242,7 @@ class NBackEngine(private val username: String) {
     fun hideStimulus() {
         activeCell = null
     }
+
     fun finalizeCurrentTrial() {
         val isScoredTrial = (nParam == 0) || (currentTrial >= effectiveN)
         if (!hasAnsweredInCurrentTrial && isScoredTrial) {

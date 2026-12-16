@@ -4,6 +4,9 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -22,6 +25,9 @@ fun SpatialNBackScreen(
     onNavigateToReport: (NBackTestResult) -> Unit,
     onBackToMenu: () -> Unit
 ) {
+    // Флаг отладочного интерфейса (окно контроля слева + кнопки быстрого выбора уровней)
+    val showDebugControls = false
+
     BackHandler(enabled = engine.isPlaying) { }
     CogKeepScreenOn(keepOn = engine.isPlaying)
 
@@ -47,6 +53,8 @@ fun SpatialNBackScreen(
         }
     }
 
+    val sideColumnWidth = if (showDebugControls) 145.dp else 105.dp
+
     Row(
         modifier = Modifier
             .fillMaxSize()
@@ -57,12 +65,18 @@ fun SpatialNBackScreen(
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically
     ) {
-        // ЛЕВАЯ КОЛОНКА: Симметричный отступ под одноклавишный протокол
-        Spacer(
+        // ЛЕВАЯ КОЛОНКА: Отладочное окно контроля (скрыто при showDebugControls = false)
+        Box(
             modifier = Modifier
-                .width(105.dp)
+                .width(sideColumnWidth)
                 .fillMaxHeight()
-        )
+                .padding(vertical = 4.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            if (showDebugControls && !engine.showInstructions) {
+                NBackDebugControlPanel(logs = engine.debugTrialLogs)
+            }
+        }
 
         // ЦЕНТРАЛЬНАЯ КОЛОНКА: Инструкция, Сетка 3х3, Итоги тренинга или Прерывание
         Column(
@@ -150,36 +164,76 @@ fun SpatialNBackScreen(
             } else if (engine.showInstructions) {
                 val isStep0Instruction = (engine.nParam == 1 || engine.isTutorial0Step)
                 val isStep1Instruction = (engine.nParam == 2)
-                CogInstructionCard(
-                    text = when {
-                        engine.nParam == 0 -> TestInstructions.NBACK_CENTER_WARMUP
-                        isStep0Instruction -> TestInstructions.NBACK_1BACK_TUTORIAL
-                        isStep1Instruction -> TestInstructions.NBACK_1STEP_TUTORIAL_TOP
-                        else -> TestInstructions.nbackMainLevel(engine.nParam)
-                    },
-                    maxWidth = if (isStep0Instruction || isStep1Instruction) 720.dp else 580.dp,
-                    modifier = Modifier.weight(1f, fill = false),
-                    extraContent = when {
-                        isStep0Instruction -> {
-                            { TestInstructions.NBack0StepVisualGuide() }
-                        }
-                        isStep1Instruction -> {
-                            {
-                                TestInstructions.NBack1StepVisualGuide()
-                                Text(
-                                    text = TestInstructions.NBACK_1STEP_TUTORIAL_BOTTOM,
-                                    style = MaterialTheme.typography.bodyLarge,
-                                    color = CogTextPrimary,
-                                    textAlign = androidx.compose.ui.text.style.TextAlign.Center
-                                )
-                            }
-                        }
-                        else -> null
-                    }
-                )
-            }
+                val isStep2Instruction = (engine.nParam == 3)
+                val isStep3Instruction = (engine.nParam == 4)
+                val hasVisualGuide = isStep0Instruction || isStep1Instruction || isStep2Instruction || isStep3Instruction
 
-            else {
+                Column(
+                    modifier = Modifier.weight(1f, fill = false),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    // Панель быстрого переключения уровней (скрыта при showDebugControls = false)
+                    if (showDebugControls) {
+                        NBackLevelQuickSelector(
+                            currentNParam = engine.nParam,
+                            onSelectLevel = { engine.selectLevelForDebug(it) }
+                        )
+                    }
+
+                    CogInstructionCard(
+                        text = when {
+                            engine.nParam == 0 -> TestInstructions.NBACK_CENTER_WARMUP
+                            isStep0Instruction -> TestInstructions.NBACK_1BACK_TUTORIAL
+                            isStep1Instruction -> TestInstructions.NBACK_1STEP_TUTORIAL_TOP
+                            isStep2Instruction -> TestInstructions.NBACK_2STEP_TUTORIAL_TOP
+                            isStep3Instruction -> TestInstructions.NBACK_3STEP_TUTORIAL_TOP
+                            else -> TestInstructions.nbackMainLevel(engine.nParam)
+                        },
+                        maxWidth = if (hasVisualGuide) 720.dp else 580.dp,
+                        modifier = Modifier.weight(1f, fill = false),
+                        extraContent = when {
+                            isStep0Instruction -> {
+                                { TestInstructions.NBack0StepVisualGuide() }
+                            }
+                            isStep1Instruction -> {
+                                {
+                                    TestInstructions.NBack1StepVisualGuide()
+                                    Text(
+                                        text = TestInstructions.NBACK_1STEP_TUTORIAL_BOTTOM,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = CogTextPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                            isStep2Instruction -> {
+                                {
+                                    TestInstructions.NBack2StepVisualGuide()
+                                    Text(
+                                        text = TestInstructions.NBACK_2STEP_TUTORIAL_BOTTOM,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = CogTextPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                            isStep3Instruction -> {
+                                {
+                                    TestInstructions.NBack3StepVisualGuide()
+                                    Text(
+                                        text = TestInstructions.NBACK_3STEP_TUTORIAL_BOTTOM,
+                                        style = MaterialTheme.typography.bodyLarge,
+                                        color = CogTextPrimary,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                            else -> null
+                        }
+                    )
+                }
+            } else {
                 BoxWithConstraints(
                     modifier = Modifier
                         .weight(1f)
@@ -237,7 +291,6 @@ fun SpatialNBackScreen(
                     )
                     Spacer(modifier = Modifier.height(6.dp))
                 }
-
                 when {
                     engine.isAborted -> {
                         Button(
@@ -334,7 +387,7 @@ fun SpatialNBackScreen(
         // ПРАВАЯ КОЛОНКА: Единственная зеленая кнопка "ДА"
         Box(
             modifier = Modifier
-                .width(105.dp)
+                .width(sideColumnWidth)
                 .fillMaxHeight(),
             contentAlignment = Alignment.BottomCenter
         ) {
@@ -353,6 +406,160 @@ fun SpatialNBackScreen(
                         style = MaterialTheme.typography.titleMedium,
                         color = CogTextPrimary
                     )
+                }
+            }
+        }
+    }
+}
+@Composable
+private fun NBackLevelQuickSelector(
+    currentNParam: Int,
+    onSelectLevel: (Int) -> Unit
+) {
+    val levels = listOf(
+        0 to "ЦЕНТР",
+        1 to "0-ШАГ",
+        2 to "1-ШАГ",
+        3 to "2-ШАГ",
+        4 to "3-ШАГ"
+    )
+    Row(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        levels.forEach { (param, label) ->
+            val isSelected = (currentNParam == param) || (param == 1 && currentNParam == NBackTutorialHelper.TUTORIAL_0STEP_PARAM)
+            OutlinedButton(
+                onClick = { onSelectLevel(param) },
+                colors = ButtonDefaults.outlinedButtonColors(
+                    containerColor = if (isSelected) CogPrimaryBlue else CogSurface
+                ),
+                contentPadding = PaddingValues(horizontal = 12.dp, vertical = 4.dp),
+                modifier = Modifier.height(34.dp),
+                shape = RoundedCornerShape(6.dp)
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelMedium,
+                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                    color = if (isSelected) CogTextPrimary else CogTextSecondary
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun NBackDebugControlPanel(
+    logs: List<DebugTrialLog>
+) {
+    val listState = rememberLazyListState()
+    LaunchedEffect(logs.size) {
+        if (logs.isNotEmpty()) {
+            listState.animateScrollToItem(logs.lastIndex)
+        }
+    }
+
+    val latest = logs.lastOrNull()
+
+    Card(
+        colors = CardDefaults.cardColors(containerColor = CogSurface),
+        modifier = Modifier
+            .fillMaxSize()
+            .border(1.dp, CogBorder, RoundedCornerShape(10.dp)),
+        shape = RoundedCornerShape(10.dp)
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(8.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text(
+                text = "КОНТРОЛЬ",
+                style = MaterialTheme.typography.labelMedium,
+                fontWeight = FontWeight.Bold,
+                color = CogLightBlue
+            )
+            Text(
+                text = "1 2 3 / 4 5 6 / 7 8 9",
+                style = MaterialTheme.typography.labelSmall,
+                color = CogTextSecondary
+            )
+
+            Spacer(modifier = Modifier.height(6.dp))
+
+            if (latest != null) {
+                val badgeColor = if (latest.isTarget) CogSuccessGreen else CogDangerRed
+                val actionLabel = when {
+                    latest.isReference -> "ОПОРА (НЕ ЖАТЬ)"
+                    latest.isTarget -> "ДА (НАЖАТЬ)"
+                    else -> "НЕ НАЖИМАТЬ"
+                }
+
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .background(badgeColor.copy(alpha = 0.22f), RoundedCornerShape(8.dp))
+                        .border(1.5.dp, badgeColor, RoundedCornerShape(8.dp))
+                        .padding(vertical = 8.dp, horizontal = 4.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                        Text(
+                            text = "КВ. №${latest.squareNumber}",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeColor
+                        )
+                        Text(
+                            text = actionLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = badgeColor,
+                            textAlign = TextAlign.Center
+                        )
+                    }
+                }
+            }
+
+            Spacer(modifier = Modifier.height(6.dp))
+            HorizontalDivider(color = CogBorder)
+            Spacer(modifier = Modifier.height(4.dp))
+
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                items(logs) { item ->
+                    val rowColor = if (item.isTarget) CogSuccessGreen else CogDangerRed
+                    val statusTag = when {
+                        item.isReference -> "ОПОРА"
+                        item.isTarget -> "ДА"
+                        else -> "НЕТ"
+                    }
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .background(rowColor.copy(alpha = 0.14f), RoundedCornerShape(4.dp))
+                            .padding(horizontal = 6.dp, vertical = 3.dp),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Text(
+                            text = "#${item.trialNumber} → [${item.squareNumber}]",
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = rowColor
+                        )
+                        Text(
+                            text = statusTag,
+                            style = MaterialTheme.typography.labelSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = rowColor
+                        )
+                    }
                 }
             }
         }
